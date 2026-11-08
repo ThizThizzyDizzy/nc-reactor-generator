@@ -87,7 +87,7 @@ public class MenuGenerator<T extends LiteMultiblock> extends Menu{
     private boolean wasRunning;
     private HashMap<T, StoreAnimation> storeAnims = new HashMap<>();
     private final int internalGens;
-    private int maxSpeed;
+    private int maxSpeed = 1;
     public MenuGenerator(GUI gui, MenuEdit editor, Multiblock<AbstractBlock> multiblock){
         super(gui, editor);
         this.multiblock = multiblock.compile();

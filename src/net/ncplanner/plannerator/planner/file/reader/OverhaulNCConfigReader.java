@@ -1,6 +1,7 @@
 package net.ncplanner.plannerator.planner.file.reader;
 import java.io.File;
 import java.io.InputStream;
+import java.util.Locale;
 import java.util.function.Supplier;
 import net.ncplanner.plannerator.config2.Config;
 import net.ncplanner.plannerator.config2.ConfigList;
@@ -15,6 +16,7 @@ import net.ncplanner.plannerator.planner.file.FormatReader;
 import net.ncplanner.plannerator.planner.file.recovery.RecoveryHandler;
 import net.ncplanner.plannerator.planner.ncpf.Project;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulDistillerConfigurationBuilder;
+import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulElectrolyzerConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulMSRConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulSFRConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulTurbineConfigurationBuilder;
@@ -360,6 +362,46 @@ public class OverhaulNCConfigReader implements FormatReader{
 
             int minSize = machine.getInt("machine_min_size");
             int maxSize = machine.getInt("machine_max_size");
+
+            // Electrolyzer
+            {
+                OverhaulElectrolyzerConfigurationBuilder e = new OverhaulElectrolyzerConfigurationBuilder("NuclearCraft", "Unknown");
+                e.settings.minSize = minSize;e.settings.maxSize = maxSize;
+                e.settings.baseTime = machine.getInt("machine_electrolyzer_time");
+                e.settings.basePower = machine.getInt("machine_electrolyzer_power");
+                e.block("nuclearcraft:electrolyzer_controller", "Electrolyzer Controller", "overhaul/machine/electrolyzer/controller").controller();
+                e.block("nuclearcraft:machine_frame", "Machine Casing", "overhaul/machine/casing").casing(true);
+                e.block("nuclearcraft:machine_glass", "Machine Glass", "overhaul/machine/glass").casing(false);
+                e.block("nuclearcraft:machine_redstone_port", "Machine Redstone Port", "overhaul/machine/redstone_port").port();
+                e.block("nuclearcraft:machine_computer_port", "Machine Computer Port", "overhaul/machine/computer_port").port();
+                e.block("nuclearcraft:machine_power_port", "Machine Power Port", "overhaul/machine/power_port").powerPort();
+                e.block("nuclearcraft:machine_process_port", "Machine Process Port (Input)", "overhaul/machine/process_port_fluid_in").blockstate("machine_port_sorption", "fluid_in").processPort(false);
+                e.block("nuclearcraft:machine_process_port", "Machine Process Port (Output)", "overhaul/machine/process_port_fluid_out").blockstate("machine_port_sorption", "fluid_out").processPort(true);
+                e.block("nuclearcraft:machine_reservoir_port", "Electrolyte Reservoir Port (Input)", "overhaul/machine/reservoir_port_out_input").blockstate("active", false).reservoirPort(false);
+                e.block("nuclearcraft:machine_reservoir_port", "Electrolyte Reservoir Port (Output)", "overhaul/machine/reservoir_port_out_output").blockstate("active", true).reservoirPort(true);
+                e.block("nuclearcraft:electrolyzer_cathode_terminal", "Cathode Terminal", "overhaul/machine/electrolyzer/cathode_terminal").cathodeTerminal();
+                e.block("nuclearcraft:electrolyzer_anode_terminal", "Anode Terminal", "overhaul/machine/electrolyzer/anode_terminal").anodeTerminal();
+                for(boolean cathode : new boolean[]{true,false}){
+                    ConfigList materials = machine.getConfigList(cathode?"machine_cathode_efficiency":"machine_anode_efficiency");
+                    for(int i = 0; i<materials.size(); i++){
+                        String entry = materials.getString(i);
+                        int separator = entry.lastIndexOf('@');
+                        String material = entry.substring(0, separator);
+                        double efficiency = Double.parseDouble(entry.substring(separator+1));
+                        String texture = material.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+                        OverhaulElectrolyzerConfigurationBuilder.BlockBuilder b = e.block(new NCPFOredictElement("block"+material), material.replaceAll("([a-z])([A-Z])", "$1 $2")+" Block", "overhaul/machine/electrolyzer/electrodes/"+texture);
+                        if(cathode)b.cathode(efficiency);else b.anode(efficiency);
+                    }
+                }
+                Config diaphragmConfig = config.getConfig("fission").hasProperty("machine_diaphragm_efficiency")?config.get("fission"):machine;
+                ConfigList efficiencies = diaphragmConfig.getConfigList("machine_diaphragm_efficiency");
+                ConfigList contacts = diaphragmConfig.getConfigList("machine_diaphragm_contact_factor");
+                String[] diaphragms = {"sintered_steel", "polyethersulfone", "zirfon"};
+                String[] diaphragmNames = {"Sintered Steel", "Polyethersulfone", "Zirfon"};
+                for(int i = 0; i<diaphragms.length; i++)e.block("nuclearcraft:machine_diaphragm:"+i, diaphragmNames[i]+" Diaphragm", "overhaul/machine/electrolyzer/diaphragms/"+diaphragms[i]).blockstate("type", diaphragms[i]).diaphragm(efficiencies.getDouble(i), contacts.getDouble(i));
+                e.defaultRecipes();
+                ncpf.setConfiguration(e.build());
+            }
 
             // Distiller
             {

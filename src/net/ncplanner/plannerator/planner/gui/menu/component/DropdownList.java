@@ -26,6 +26,7 @@ public class DropdownList extends Component{
         super(x, y, width, height);
         preferredHeight = height;
         list = new SingleColumnList(0, 0, width, height, height){
+            private boolean selectionPressed;
             @Override
             public <T extends Component> T add(T component){
                 T ret = super.add(component);
@@ -34,8 +35,10 @@ public class DropdownList extends Component{
             }
             @Override
             public void onMouseButton(double x, double y, int button, int action, int mods){
+                boolean selectionReleased = button==0&&action==GLFW_RELEASE&&selectionPressed;
+                if(button==0)selectionPressed = action==GLFW_PRESS;
                 super.onMouseButton(x, y, button, action, mods);
-                if(button==0&&action==GLFW_PRESS&&!Core.isShiftPressed()
+                if(button==0&&(selectionReleased||action==GLFW_PRESS&&Button.ACT_ON_PRESS)&&!Core.isShiftPressed()
                         &&x>=0&&x<width-(hasVertScrollbar()?vertScrollbarWidth:0)
                         &&y>=0&&y<height-(hasHorizScrollbar()?horizScrollbarHeight:0)){
                     for(Component component : components){

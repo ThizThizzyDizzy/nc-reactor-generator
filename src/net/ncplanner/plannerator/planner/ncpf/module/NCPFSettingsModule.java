@@ -66,6 +66,13 @@ public abstract class NCPFSettingsModule extends NCPFModule{
         titles.put(name, title);
         tooltips.put(name, tooltip);
     }
+    public void addString(String name, Supplier<String> get, Consumer<String> set, String title){
+        settings.add(name);
+        gets.put(name, get);
+        sets.put(name, set);
+        types.put(name, Type.STRING);
+        titles.put(name, title);
+    }
     public void addStringList(String name, Supplier<List<String>> get, Consumer<List<String>> set, String title){
         addStringList(name, get, set, title, null);
     }
@@ -107,6 +114,9 @@ public abstract class NCPFSettingsModule extends NCPFModule{
                 case BOOLEAN:
                     ((Consumer<Boolean>)set).accept(ncpf.getBoolean(setting));
                     break;
+                case STRING:
+                    ((Consumer<String>)set).accept(ncpf.getString(setting));
+                    break;
                 case STRING_LIST:
                     List<String> lst = new ArrayList<>();
                     NCPFList list = ncpf.getNCPFList(setting);
@@ -135,6 +145,9 @@ public abstract class NCPFSettingsModule extends NCPFModule{
                     break;
                 case BOOLEAN:
                     ncpf.setBoolean(setting, ((Supplier<Boolean>)get).get());
+                    break;
+                case STRING:
+                    ncpf.setString(setting, ((Supplier<String>)get).get());
                     break;
                 case STRING_LIST:
                     NCPFList<String> list = new NCPFList<>();
@@ -188,6 +201,9 @@ public abstract class NCPFSettingsModule extends NCPFModule{
                 case DOUBLE:
                     ttp += titles.get(setting)+": "+((Supplier<Double>)gets.get(setting)).get()+"\n";
                     break;
+                case STRING:
+                    ttp += titles.get(setting)+": "+gets.get(setting).get()+"\n";
+                    break;
                 case INTEGER:
                     ttp += titles.get(setting)+": "+((Supplier<Integer>)gets.get(setting)).get()+"\n";
                     break;
@@ -196,6 +212,6 @@ public abstract class NCPFSettingsModule extends NCPFModule{
         return ttp.trim();
     }
     public static enum Type{
-        INTEGER, FLOAT, DOUBLE, BOOLEAN, STRING_LIST, REFERENCE;
+        INTEGER, FLOAT, DOUBLE, BOOLEAN, STRING, STRING_LIST, REFERENCE;
     }
 }

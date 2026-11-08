@@ -2,6 +2,7 @@ package net.ncplanner.plannerator.ncpf.element;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Set;
 import net.ncplanner.plannerator.ncpf.NCPFElementStack;
 import net.ncplanner.plannerator.planner.module.CoreModule;
 import net.ncplanner.plannerator.planner.ncpf.annotation.RegisterWith;
@@ -14,6 +15,27 @@ public class NCPFLegacyRecipeElement extends NCPFSettingsElement{
         super("legacy_recipe");
         addElementStacks("inputs", () -> inputs, (elems) -> inputs = elems, "Inputs");
         addElementStacks("outputs", () -> outputs, (elems) -> outputs = elems, "Outputs");
+    }
+    @Override
+    public boolean matches(NCPFElementDefinition definition){
+        if(this==definition)return true;
+        if(!(definition instanceof NCPFLegacyRecipeElement))return false;
+        NCPFLegacyRecipeElement other = (NCPFLegacyRecipeElement)definition;
+        return matchesStacks(inputs, other.inputs)&&matchesStacks(outputs, other.outputs);
+    }
+    private static boolean matchesStacks(Set<NCPFElementStack> first, Set<NCPFElementStack> second){
+        if(first.size()!=second.size())return false;
+        ArrayList<NCPFElementStack> remaining = new ArrayList<>(second);
+        for(NCPFElementStack stack : first){
+            int match = -1;
+            for(int i = 0; i<remaining.size(); i++){
+                NCPFElementStack candidate = remaining.get(i);
+                if(stack.amount==candidate.amount&&stack.definition.matches(candidate.definition)){match = i;break;}
+            }
+            if(match<0)return false;
+            remaining.remove(match);
+        }
+        return true;
     }
     @Override
     public String getName(){

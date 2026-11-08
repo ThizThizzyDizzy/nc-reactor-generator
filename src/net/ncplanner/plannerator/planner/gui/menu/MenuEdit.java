@@ -329,7 +329,7 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
             int idx = -1;
             for(int id = 0; id<recipeLists[i].size(); id++){
                 for(NCPFElement recipe : recipes){
-                    if(recipeLists[i].get(id).definition.matches(recipe.definition))idx = id;
+                    if(recipe!=null&&recipeLists[i].get(id).definition.matches(recipe.definition))idx = id;
                 }
             }
             if(idx>-1)list.setSelectedIndex(idx);
@@ -486,7 +486,7 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
             renderer.setColor(Core.theme.getSecondaryComponentColor(i));
             renderer.fillRect(dropdownSelectors.x+list.x, dropdownSelectors.y+list.y-list.preferredHeight, dropdownSelectors.x+list.x+list.width, dropdownSelectors.y+list.y);
             renderer.setColor(Core.theme.getComponentTextColor(i));
-            renderer.drawCenteredText(dropdownSelectors.x+list.x, dropdownSelectors.y+list.y-list.preferredHeight, dropdownSelectors.x+list.x+list.width, dropdownSelectors.y+list.y, ((MultiblockRecipeElement)recipeLists[i].get(0)).getTitle());
+            renderer.drawCenteredText(dropdownSelectors.x+list.x, dropdownSelectors.y+list.y-list.preferredHeight, dropdownSelectors.x+list.x+list.width, dropdownSelectors.y+list.y, (recipeLists[i].isEmpty()?"Recipe":((MultiblockRecipeElement)recipeLists[i].get(0)).getTitle()));
         }
         renderer.setColor(Core.theme.getSecondaryComponentColor(0));
         renderer.fillRect(dropdownSelectors.x+blockRecipe.x, dropdownSelectors.y+blockRecipe.y-blockRecipe.preferredHeight, dropdownSelectors.x+blockRecipe.x+blockRecipe.width, dropdownSelectors.y+blockRecipe.y);
@@ -1061,7 +1061,7 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
                 NCPFElement element = recipeLists[i].get(list.getSelectedIndex());
                 boolean match = false;
                 for(NCPFElement recipe : recipes){
-                    if(element.definition.matches(recipe.definition)){
+                    if(recipe!=null&&element.definition.matches(recipe.definition)){
                         match = true;
                         break;
                     }

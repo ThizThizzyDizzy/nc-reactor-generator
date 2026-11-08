@@ -479,6 +479,10 @@ public class OverhaulModule extends Module<Object>{
     }
     @Override
     public void getGenerators(LiteMultiblock multiblock, ArrayList<Supplier<InputStream>> generators){
+        if(multiblock instanceof net.ncplanner.plannerator.multiblock.generator.lite.overhaulElectrolyzer.LiteOverhaulElectrolyzer){
+            generators.add(()-> Core.getInputStream("configurations/generators/overhaul_electrolyzer/speed.ncpf.json"));
+            generators.add(()-> Core.getInputStream("configurations/generators/overhaul_electrolyzer/efficiency.ncpf.json"));
+        }
         if(multiblock instanceof LiteOverhaulDistiller){
             generators.add(()-> Core.getInputStream("configurations/generators/overhaul_distiller/speed.ncpf.json"));
             generators.add(()-> Core.getInputStream("configurations/generators/overhaul_distiller/efficiency.ncpf.json"));
