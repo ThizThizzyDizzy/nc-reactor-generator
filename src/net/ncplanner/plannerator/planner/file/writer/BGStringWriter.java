@@ -7,6 +7,7 @@ import net.ncplanner.plannerator.multiblock.BlockPos;
 import net.ncplanner.plannerator.multiblock.BoundingBox;
 import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
+import net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.OverhaulPBR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
 import net.ncplanner.plannerator.ncpf.NCPFElement;
 import net.ncplanner.plannerator.ncpf.configuration.NCPFConfiguration;
@@ -116,6 +117,15 @@ public class BGStringWriter extends StringFormatWriter{
                                 if(b.getRecipe()!=null){
                                     if(!hasRecipeWarned){
                                         Core.warning("Warning: Pasted reactor will not be filtered! Make sure to filter vessels and irradiators if you have multiple recipes.", null);
+                                        hasRecipeWarned = true;
+                                    }
+                                }
+                            }
+                            if(multi instanceof OverhaulPBR){
+                                net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block b = (net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block)block;
+                                if(b.getRecipe()!=null){
+                                    if(!hasRecipeWarned){
+                                        Core.warning("Warning: Pasted reactor will not be filtered! Make sure to filter chambers, coolers, and irradiators if you have multiple recipes.", null);
                                         hasRecipeWarned = true;
                                     }
                                 }

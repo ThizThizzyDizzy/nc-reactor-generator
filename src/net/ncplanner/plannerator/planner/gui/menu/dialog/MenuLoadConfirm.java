@@ -8,6 +8,7 @@ import net.ncplanner.plannerator.planner.ncpf.Design;
 import net.ncplanner.plannerator.planner.ncpf.Project;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulFusionConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulMSRConfiguration;
+import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulPBRConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulSFRConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulTurbineConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.UnderhaulSFRConfiguration;
@@ -37,6 +38,12 @@ public class MenuLoadConfirm extends MenuDialog{
                 if(config.settings==null){
                     requireConfirm = true;
                     textBox.addText("\nOverhaul MSR Configuration is incomplete!");
+                }
+            });
+            project.withConfiguration(OverhaulPBRConfiguration::new, (config)->{
+                if(config.settings==null){
+                    requireConfirm = true;
+                    textBox.addText("\nOverhaul PBR Configuration is incomplete!");
                 }
             });
             project.withConfiguration(OverhaulTurbineConfiguration::new, (config)->{
