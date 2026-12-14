@@ -79,8 +79,12 @@ public class OverhaulElectrolyzerConfigurationBuilder extends ConfigurationBuild
             return casing(false);
         }
         public BlockBuilder processPort(boolean output){
+            return processPort(output, true);
+        }
+        public BlockBuilder processPort(boolean output, boolean fluid){
             block.processPort = new ProcessPortModule();
             block.processPort.output = output;
+            block.processPort.fluid = fluid;
             return casing(false);
         }
         public BlockBuilder reservoirPort(boolean output){block.reservoirPort = new ReservoirPortModule(output);return casing(false);}
@@ -122,19 +126,19 @@ public class OverhaulElectrolyzerConfigurationBuilder extends ConfigurationBuild
     }
     private Image fluidTexture(String fluid){
         if(fluid.equals("water"))return TextureManager.getImage("fluids/water");
+        if(fluid.equals("le_water")||fluid.equals("he_water")||fluid.equals("heavy_water"))return TextureManager.getImage("fluids/"+fluid);
+        // NCFluids.init(), including ColorHelper.waterBlend(solute, 0.5F) for electrolytes.
         int color = switch(fluid){
-            case "hydrogen" -> 0xB7D9EB;
-            case "oxygen" -> 0x7EABF7;
-            case "deuterium" -> 0xDEDEFF;
-            case "fluorine" -> 0xD5D75B;
-            case "le_water" -> 0x414BBF;
-            case "he_water" -> 0x5344AA;
-            case "heavy_water" -> 0x6A3C95;
-            case "hydrofluoric_acid" -> 0xA9C3A1;
-            case "sodium_hydroxide_solution" -> 0xC6D6E5;
-            case "potassium_hydroxide_solution" -> 0xB3ACD7;
-            case "sodium_fluoride_solution" -> 0xB2C4A6;
-            default -> 0xC9C3A6;
+            case "hydrogen" -> 0xB37AC4;
+            case "oxygen" -> 0x7E8CC8;
+            case "deuterium" -> 0x9E6FEF;
+            case "fluorine" -> 0xD3C75D;
+            case "hydrofluoric_acid" -> 0x004C05;
+            case "sodium_hydroxide_solution" -> 0x787DD7;
+            case "potassium_hydroxide_solution" -> 0x7384D2;
+            case "sodium_fluoride_solution" -> 0x787ACA;
+            case "potassium_fluoride_solution" -> 0x7886C8;
+            default -> throw new IllegalArgumentException("Unknown electrolyzer fluid: "+fluid);
         };
         boolean gas = fluid.equals("hydrogen")||fluid.equals("oxygen")||fluid.equals("deuterium")||fluid.equals("fluorine");
         return TextureManager.generateTexture(gas?TextureManager.GAS:TextureManager.LIQUID, new Color(color));

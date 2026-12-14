@@ -20,6 +20,8 @@ import net.ncplanner.plannerator.multiblock.generator.lite.overhaulElectrolyzer.
 import net.ncplanner.plannerator.ncpf.NCPFConfigurationContainer;
 import net.ncplanner.plannerator.ncpf.NCPFElement;
 import net.ncplanner.plannerator.ncpf.NCPFElementStack;
+import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
+import net.ncplanner.plannerator.ncpf.element.NCPFListElement;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.FormattedText;
 import net.ncplanner.plannerator.planner.editor.suggestion.Suggestion;
@@ -130,8 +132,7 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
         Block casing = null;
         Block window = null;
         Block controller = null;
-        Block inputPort = null;
-        Block outputPort = null;
+        Block[] processPorts = new Block[4];
         Block powerPort = null;
         Block reservoirPort = null;
         for(BlockElement template : getSpecificConfiguration().blocks){
@@ -141,8 +142,7 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
             }
             if(template.controller!=null)controller = new Block(getConfiguration(), null, template);
             if(template.processPort!=null){
-                if(template.processPort.output)outputPort = new Block(getConfiguration(), null, template);
-                else inputPort = new Block(getConfiguration(), null, template);
+                processPorts[(template.processPort.fluid?0:2)+(template.processPort.output?1:0)] = new Block(getConfiguration(), null, template);
             }
             if(template.powerPort!=null)powerPort = new Block(getConfiguration(), null, template);
             if(template.reservoirPort!=null&&!template.reservoirPort.output)reservoirPort = new Block(getConfiguration(), null, template);
@@ -150,11 +150,9 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
         final Block theCasing = casing;
         final Block theWindow = window==null?casing:window;
         final Block theController = controller;
-        final Block theInputPort = inputPort;
-        final Block theOutputPort = outputPort;
         final Block thePowerPort = powerPort;
         final Block theReservoirPort = reservoirPort;
-        int[] ports = new int[2];
+        int[] ports = new int[4];
         boolean[] hasPowerPort = new boolean[1];
         boolean[] hasReservoirPort = new boolean[1];
         boolean[] hasPlacedTheController = new boolean[1];
@@ -164,7 +162,7 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
             if(block.isController())hasPlacedTheController[0] = true;
             if(block.template.powerPort!=null)hasPowerPort[0] = true;
             if(block.template.reservoirPort!=null&&!block.template.reservoirPort.output)hasReservoirPort[0] = true;
-            if(block.template.processPort!=null)ports[block.template.processPort.output?1:0]++;
+            if(block.template.processPort!=null)ports[(block.template.processPort.fluid?0:2)+(block.template.processPort.output?1:0)]++;
         });
         forEachCasingFacePosition((pos) -> {
             if(pos.y==0||pos.y==getExternalHeight()-1)return;
@@ -185,14 +183,12 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
                 hasReservoirPort[0] = true;
                 return;
             }
-            if(ports[0]<getRequiredPorts(false)&&theInputPort!=null){
-                setBlock(pos, theInputPort);
-                ports[0]++;
-                return;
-            }
-            if(ports[1]<getRequiredPorts(true)&&theOutputPort!=null){
-                setBlock(pos, theOutputPort);
-                ports[1]++;
+            for(int i = 0; i<processPorts.length; i++){
+                if(ports[i]<getRequiredPorts(i%2==1, i<2)&&processPorts[i]!=null){
+                    setBlock(pos, processPorts[i]);
+                    ports[i]++;
+                    return;
+                }
             }
         });
         forEachCasingEdgePosition((pos) -> {
@@ -270,11 +266,18 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
         });
         return false;
     }
-    private int getRequiredPorts(boolean output){
+    private int getRequiredPorts(boolean output, boolean fluid){
         if(recipe==null)return 0;
         int count = 0;
-        for(NCPFElementStack stack : output?recipe.getRecipeDefinition().outputs:recipe.getRecipeDefinition().inputs)if(stack.amount>0)count++;
+        for(NCPFElementStack stack : output?recipe.getRecipeDefinition().outputs:recipe.getRecipeDefinition().inputs)if(stack.amount>0&&isFluid(stack.definition)==fluid)count++;
         return count;
+    }
+    private static boolean isFluid(NCPFElementDefinition definition){
+        if(definition instanceof NCPFListElement){
+            for(var element : ((NCPFListElement)definition).elements)if(isFluid(element))return true;
+            return false;
+        }
+        return definition.type.equals("legacy_fluid")||definition.type.equals("fluid")||definition.type.equals("fluid_tag");
     }
     private OverhaulElectrolyzerSettingsModule getSettings(){
         return getSpecificConfiguration()==null||getSpecificConfiguration().settings==null?DEFAULT_SETTINGS:getSpecificConfiguration().settings;

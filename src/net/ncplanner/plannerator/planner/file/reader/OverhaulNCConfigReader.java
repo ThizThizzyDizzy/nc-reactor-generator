@@ -375,6 +375,8 @@ public class OverhaulNCConfigReader implements FormatReader{
                 e.block("nuclearcraft:machine_redstone_port", "Machine Redstone Port", "overhaul/machine/redstone_port").port();
                 e.block("nuclearcraft:machine_computer_port", "Machine Computer Port", "overhaul/machine/computer_port").port();
                 e.block("nuclearcraft:machine_power_port", "Machine Power Port", "overhaul/machine/power_port").powerPort();
+                e.block("nuclearcraft:machine_process_port", "Machine Process Port (Item Input)", "overhaul/machine/process_port_item_in").blockstate("machine_port_sorption", "item_in").processPort(false, false);
+                e.block("nuclearcraft:machine_process_port", "Machine Process Port (Item Output)", "overhaul/machine/process_port_item_out").blockstate("machine_port_sorption", "item_out").processPort(true, false);
                 e.block("nuclearcraft:machine_process_port", "Machine Process Port (Input)", "overhaul/machine/process_port_fluid_in").blockstate("machine_port_sorption", "fluid_in").processPort(false);
                 e.block("nuclearcraft:machine_process_port", "Machine Process Port (Output)", "overhaul/machine/process_port_fluid_out").blockstate("machine_port_sorption", "fluid_out").processPort(true);
                 e.block("nuclearcraft:machine_reservoir_port", "Electrolyte Reservoir Port (Input)", "overhaul/machine/reservoir_port_out_input").blockstate("active", false).reservoirPort(false);

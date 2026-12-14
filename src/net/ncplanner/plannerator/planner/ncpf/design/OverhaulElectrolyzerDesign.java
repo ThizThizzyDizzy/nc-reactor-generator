@@ -1,5 +1,6 @@
 package net.ncplanner.plannerator.planner.ncpf.design;
 import java.util.Set;
+import java.util.Objects;
 import java.util.function.Supplier;
 import net.ncplanner.plannerator.multiblock.BlockPos;
 import net.ncplanner.plannerator.multiblock.overhaul.electrolyzer.Block;
@@ -71,7 +72,18 @@ public class OverhaulElectrolyzerDesign extends MultiblockDesign<NCPFOverhaulEle
         OverhaulElectrolyzerConfiguration config = file.getConfiguration(OverhaulElectrolyzerConfiguration::new);
         convertElements(design, config);
         recipe = convertElement(recipe, config);
-        electrolyte = convertElement(electrolyte, config);
+        if(electrolyte!=null){
+            Electrolyte match = null;
+            for(Electrolyte candidate : config.electrolytes){
+                if(candidate.definition.matches(electrolyte.definition)
+                        &&Objects.equals(candidate.stats.group, electrolyte.stats.group)){
+                    match = candidate;
+                    break;
+                }
+            }
+            if(match==null)throw new IllegalArgumentException("Failed to match electrolyte "+electrolyte.definition+" in group "+electrolyte.stats.group+"!");
+            electrolyte = match;
+        }
     }
     @Override
     public Set<NCPFElementDefinition> getElements(){
