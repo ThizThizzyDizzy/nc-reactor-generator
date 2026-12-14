@@ -479,6 +479,7 @@ public class OverhaulDistiller extends CuboidalMultiblock<Block>{
             design.design[pos.x][pos.y][pos.z] = block==null?null:block.template;
         });
         design.recipe = recipe;
+        design.multipart = net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign.extractMultipart(this);
         return design;
     }
     @Override

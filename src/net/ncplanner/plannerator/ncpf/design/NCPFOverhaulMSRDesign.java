@@ -23,6 +23,8 @@ public class NCPFOverhaulMSRDesign extends NCPFCuboidalMultiblockDesign{
         blockRecipes = new NCPFElement[design.length][design[0].length][design[0][0].length];
         NCPFOverhaulMSRConfiguration config = getConfiguration();
         ncpf.getDefined3DArray("design", design, config.blocks);
+        multipart = new int[design.length][design[0].length][design[0][0].length][];
+        ncpf.getMultipart4DArray("multipart", multipart, design);
         ncpf.getRecipe3DArray("block_recipes", blockRecipes, design);
     }
     @Override
@@ -30,6 +32,7 @@ public class NCPFOverhaulMSRDesign extends NCPFCuboidalMultiblockDesign{
         super.convertToObject(ncpf);
         NCPFOverhaulMSRConfiguration config = getConfiguration();
         ncpf.setDefined3DArray("design", design, config.blocks);
+        ncpf.setMultipart4DArray("multipart", multipart, design);
         ncpf.setRecipe3DArray("block_recipes", blockRecipes, design);
     }
 }

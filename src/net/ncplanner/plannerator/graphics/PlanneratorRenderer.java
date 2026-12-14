@@ -755,6 +755,9 @@ public class PlanneratorRenderer extends Renderer{
     public static void drawImage(Image image,float left,float top,float right,float bottom){
         fillRect(left,top,right,bottom,ResourceManager.getTexture(image));
     }
+    public static void drawImage(Image image,float left,float top,float right,float bottom,float u1,float v1,float u2,float v2){
+        fillRect(left,top,right,bottom,ResourceManager.getTexture(image),u1,v1,u2,v2);
+    }
     public static void drawImage(String path,float left,float top,float right,float bottom){
         fillRect(left,top,right,bottom,ResourceManager.getTexture(path));
     }
