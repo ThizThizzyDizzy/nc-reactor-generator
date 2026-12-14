@@ -16,8 +16,10 @@ import net.ncplanner.plannerator.multiblock.editor.decal.NeutronSourceDecal;
 import net.ncplanner.plannerator.multiblock.editor.decal.NeutronSourceLineDecal;
 import net.ncplanner.plannerator.multiblock.editor.decal.NeutronSourceTargetDecal;
 import net.ncplanner.plannerator.multiblock.generator.lite.LiteMultiblock;
+import net.ncplanner.plannerator.multiblock.generator.lite.overhaulCondenser.LiteOverhaulCondenser;
 import net.ncplanner.plannerator.multiblock.generator.lite.overhaulSFR.LiteOverhaulSFR;
 import net.ncplanner.plannerator.multiblock.generator.lite.overhaulDistiller.LiteOverhaulDistiller;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.OverhaulCondenser;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
 import net.ncplanner.plannerator.multiblock.overhaul.turbine.OverhaulTurbine;
@@ -459,6 +461,25 @@ public class OverhaulModule extends Module<Object>{
             }
         }
     }.addMode("Initial", "Shows the first flux propogation, before inactive cells are excluded").addMode("Final", "Shows the final flux propogation, after inactive cells are excluded and calculation is complete").addMode("Shutdown", "Shows the flux propogation after all neutron shields are closed");
+    private final EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.condenser.Block> condenserActiveTubeOverlay = new EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.condenser.Block>("Active Tubes", "Highlights useful condenser tubes with a green outline", true){
+        @Override
+        public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, net.ncplanner.plannerator.multiblock.overhaul.condenser.Block block, Multiblock multiblock){
+            if(block.isTube()&&block.useful){
+                float min = net.ncplanner.plannerator.multiblock.overhaul.condenser.Block.TUBE_MIN;
+                float span = net.ncplanner.plannerator.multiblock.overhaul.condenser.Block.TUBE_MAX-min;
+                block.drawOutline(renderer, x+width*min, y+height*min, width*span, height*span, Core.theme.getBlockColorOutlineActive());
+            }
+        }
+    };
+    private final EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.condenser.Block> condenserBlockRecipeOverlay = new EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.condenser.Block>("Block Recipes", "Shows the chosen recipe on condenser inlets", true){
+        @Override
+        public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, net.ncplanner.plannerator.multiblock.overhaul.condenser.Block block, Multiblock multiblock){
+            if(block.recipe!=null&&block.template.recipes.size()>1){
+                renderer.setWhite();
+                renderer.drawImage(block.recipe.getDisplayTexture(), x+width*.125f, y+height*.125f, x+width*.875f, y+height*.875f);
+            }
+        }
+    };
     @Override
     public void getEditorOverlays(Multiblock multiblock, ArrayList overlays){
         if(multiblock instanceof OverhaulSFR){
@@ -476,9 +497,16 @@ public class OverhaulModule extends Module<Object>{
             overlays.add(msrFluxOverlay);
         }
         if(multiblock instanceof OverhaulTurbine)overlays.add(validCoilOverlay);
+        if(multiblock instanceof OverhaulCondenser){
+            overlays.add(condenserActiveTubeOverlay);
+            overlays.add(condenserBlockRecipeOverlay);
+        }
     }
     @Override
     public void getGenerators(LiteMultiblock multiblock, ArrayList<Supplier<InputStream>> generators){
+        if(multiblock instanceof LiteOverhaulCondenser){
+            generators.add(() -> Core.getInputStream("configurations/generators/overhaul_condenser/cooling.ncpf.json"));
+        }
         if(multiblock instanceof LiteOverhaulDistiller){
             generators.add(()-> Core.getInputStream("configurations/generators/overhaul_distiller/speed.ncpf.json"));
             generators.add(()-> Core.getInputStream("configurations/generators/overhaul_distiller/efficiency.ncpf.json"));

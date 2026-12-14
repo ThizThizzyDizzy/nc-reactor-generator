@@ -9,6 +9,10 @@ import net.ncplanner.plannerator.multiblock.BlockPos;
 import net.ncplanner.plannerator.multiblock.BoundingBox;
 import net.ncplanner.plannerator.multiblock.editor.EditorSpace;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblocksAction;
+import net.ncplanner.plannerator.multiblock.editor.action.SetblocksStateAction;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.Block;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.CondenserEditorHelper;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.OverhaulCondenser;
 import net.ncplanner.plannerator.multiblock.symmetry.Symmetry;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.editor.Editor;
@@ -38,7 +42,9 @@ public class PencilTool extends EditorTool{
         AbstractBlock selected = editor.getSelectedBlock(id);
         if(button==0){
             synchronized(leftSelectedBlocks){
-                if(editorSpace.isSpaceValid(selected, pos))leftSelectedBlocks.add(pos);
+                if(editorSpace.isSpaceValid(selected, pos)||CondenserEditorHelper.isPortTouch(editor, id, pos)){
+                    leftSelectedBlocks.add(pos);
+                }
                 leftDragStart = pos;
                 leftStart = obj;
             }
@@ -54,24 +60,44 @@ public class PencilTool extends EditorTool{
     @Override
     public void mouseReleased(Object obj, EditorSpace editorSpace, BlockPos pos, int button){
         if(button==0){
-            SetblocksAction set = new SetblocksAction(editor.getSelectedBlock(id));
-            synchronized(leftSelectedBlocks){
-                for(BlockPos p : leftSelectedBlocks){
-                    set.add(p);
+            if(CondenserEditorHelper.isTubeSelected(editor, id)){
+                OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+                ArrayList<BlockPos> stroke;
+                synchronized(leftSelectedBlocks){
+                    stroke = new ArrayList<>(leftSelectedBlocks);
                 }
+                SetblocksStateAction act = CondenserEditorHelper.buildTubeStrokeAction(condenser, (Block)editor.getSelectedBlock(id), stroke, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else{
+                SetblocksAction set = new SetblocksAction(editor.getSelectedBlock(id));
+                synchronized(leftSelectedBlocks){
+                    for(BlockPos p : leftSelectedBlocks){
+                        set.add(p);
+                    }
+                }
+                set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
+                if(!set.isEmpty())editor.setblocks(id, set);
             }
-            set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
-            if(!set.isEmpty())editor.setblocks(id, set);
         }
         if(button==1){
-            SetblocksAction set = new SetblocksAction(null);
-            synchronized(rightSelectedBlocks){
-                for(BlockPos p : rightSelectedBlocks){
-                    set.add(p);
+            if(editor.getMultiblock() instanceof OverhaulCondenser){
+                OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+                ArrayList<BlockPos> cells;
+                synchronized(rightSelectedBlocks){
+                    cells = new ArrayList<>(rightSelectedBlocks);
                 }
+                SetblocksStateAction act = CondenserEditorHelper.buildTubeEraseAction(condenser, cells, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else{
+                SetblocksAction set = new SetblocksAction(null);
+                synchronized(rightSelectedBlocks){
+                    for(BlockPos p : rightSelectedBlocks){
+                        set.add(p);
+                    }
+                }
+                set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
+                if(!set.isEmpty())editor.setblocks(id, set);
             }
-            set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
-            if(!set.isEmpty())editor.setblocks(id, set);
         }
         if(button==0){
             leftDragStart = null;
@@ -91,22 +117,46 @@ public class PencilTool extends EditorTool{
     @Override
     public void mouseDragged(Object obj, EditorSpace editorSpace, BlockPos pos, int button){
         if(button==0){
+            boolean tubeMode = CondenserEditorHelper.isTubeSelected(editor, id);
             if(obj!=leftStart){
-                leftDragStart = pos;
-                leftStart = obj;
+                // Preserve cross-layer connection when dragging tubes to an adjacent layer
+                if(tubeMode&&leftDragStart!=null&&BlockPos.taxicabDistance(leftDragStart, pos)==1){
+                    leftStart = obj;
+                }else{
+                    leftDragStart = pos;
+                    leftStart = obj;
+                    if(tubeMode&&(editorSpace.isSpaceValid(editor.getSelectedBlock(id), pos)||CondenserEditorHelper.isPortTouch(editor, id, pos))){
+                        synchronized(leftSelectedBlocks){
+                            if(leftSelectedBlocks.isEmpty()||!leftSelectedBlocks.get(leftSelectedBlocks.size()-1).equals(pos)){
+                                leftSelectedBlocks.add(pos);
+                            }
+                        }
+                    }
+                }
             }
             if(leftDragStart!=null){
                 if(leftDragStart.equals(pos))return;
-                raytrace(leftDragStart, pos, (P) -> {
-                    if(P.equals(leftDragStart))return;
-                    if(!editorSpace.isSpaceValid(editor.getSelectedBlock(id), P))return;
-                    synchronized(leftSelectedBlocks){
-                        for(BlockPos p : leftSelectedBlocks){
-                            if(p.equals(P))return;
+                if(tubeMode){
+                    for(BlockPos P : CondenserEditorHelper.orthogonalLine(leftDragStart, pos)){
+                        if(P.equals(leftDragStart))continue;
+                        if(!editorSpace.isSpaceValid(editor.getSelectedBlock(id), P)&&!CondenserEditorHelper.isPortTouch(editor, id, P))continue;
+                        synchronized(leftSelectedBlocks){
+                            if(!leftSelectedBlocks.isEmpty()&&leftSelectedBlocks.get(leftSelectedBlocks.size()-1).equals(P))continue;
+                            leftSelectedBlocks.add(P);
                         }
-                        leftSelectedBlocks.add(P);
                     }
-                });
+                }else{
+                    raytrace(leftDragStart, pos, (P) -> {
+                        if(P.equals(leftDragStart))return;
+                        if(!editorSpace.isSpaceValid(editor.getSelectedBlock(id), P))return;
+                        synchronized(leftSelectedBlocks){
+                            for(BlockPos p : leftSelectedBlocks){
+                                if(p.equals(P))return;
+                            }
+                            leftSelectedBlocks.add(P);
+                        }
+                    });
+                }
                 leftDragStart = pos;
             }
         }
@@ -136,6 +186,14 @@ public class PencilTool extends EditorTool{
     }
     @Override
     public void drawGhosts(PlanneratorRenderer renderer, EditorSpace editorSpace, int x1, int y1, int x2, int y2, int blocksWide, int blocksHigh, Axis axis, int layer, float x, float y, float width, float height, int blockSize, Image texture){
+        if(CondenserEditorHelper.isTubeSelected(editor, id)){
+            OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+            synchronized(leftSelectedBlocks){
+                if(!leftSelectedBlocks.isEmpty()){
+                    CondenserEditorHelper.drawTubeStrokeGhosts(renderer, condenser, (Block)editor.getSelectedBlock(id), leftSelectedBlocks, editor.getSymmetry(), editor, id, x1, y1, x2, y2, axis, layer, x, y, blockSize);
+                }
+            }
+        }else{
         renderer.setWhite(.5f);
         synchronized(leftSelectedBlocks){
             for(BlockPos p : symmetrize(leftSelectedBlocks, editor.getSymmetry())){
@@ -149,6 +207,7 @@ public class PencilTool extends EditorTool{
                 if(sy<0||sy>y2)continue;
                 renderer.drawImage(texture, x+sx*blockSize, y+sy*blockSize, x+(sx+1)*blockSize, y+(sy+1)*blockSize);
             }
+        }
         }
         renderer.setColor(Core.theme.getEditorBackgroundColor(), .5f);
         synchronized(rightSelectedBlocks){

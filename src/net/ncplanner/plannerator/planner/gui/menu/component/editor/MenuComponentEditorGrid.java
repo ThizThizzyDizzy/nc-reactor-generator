@@ -7,6 +7,7 @@ import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import net.ncplanner.plannerator.multiblock.AbstractBlock;
 import net.ncplanner.plannerator.multiblock.Axis;
 import net.ncplanner.plannerator.multiblock.BlockPos;
+import net.ncplanner.plannerator.multiblock.Direction;
 import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.multiblock.configuration.TextureManager;
 import net.ncplanner.plannerator.multiblock.editor.Decal;
@@ -17,6 +18,9 @@ import net.ncplanner.plannerator.multiblock.editor.action.MSRToggleAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SFRAllShieldsAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SFRSourceAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SFRToggleAction;
+import net.ncplanner.plannerator.multiblock.editor.action.SetblocksStateAction;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.CondenserEditorHelper;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.OverhaulCondenser;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
 import net.ncplanner.plannerator.multiblock.overhaul.fusion.OverhaulFusionReactor;
@@ -143,7 +147,7 @@ public class MenuComponentEditorGrid extends Component{
                 float X = this.x+x*blockSize;
                 float Y = this.y+y*blockSize;
                 if(block!=null){
-                    block.render(renderer, X, Y, blockSize, blockSize, editor.overlays, multiblock);
+                    block.render(renderer, X, Y, blockSize, blockSize, editor.overlays, multiblock, axis);
                     if(block.hasRecipes()&&block.getRecipe()==editor.getSelectedBlockRecipe(0)){
                         renderer.setColor(Core.theme.getSelectionColor(), resonatingAlpha);
                         renderer.fillRect(X, Y, X+blockSize, Y+blockSize);
@@ -356,6 +360,41 @@ public class MenuComponentEditorGrid extends Component{
             AbstractBlock block = multiblock.getBlock(pos);
             boolean didSomething = false;
             if(editor.getSelectedTool(0).isEditTool()&&Core.isShiftPressed()&&block!=null){
+                if(multiblock instanceof OverhaulCondenser){
+                    OverhaulCondenser condenser = (OverhaulCondenser)multiblock;
+                    net.ncplanner.plannerator.multiblock.overhaul.condenser.Block b = (net.ncplanner.plannerator.multiblock.overhaul.condenser.Block)block;
+                    if(b.isTube()){
+                        double lx = (x%blockSize)/blockSize;
+                        double ly = (y%blockSize)/blockSize;
+                        if(lx<0)lx += 1;
+                        if(ly<0)ly += 1;
+                        Direction targetDir;
+                        if(lx>=0.3&&lx<=0.7&&ly>=0.3&&ly<=0.7){
+                            targetDir = button==GLFW_MOUSE_BUTTON_RIGHT
+                                    ?Direction.get(-axis.x, -axis.y, -axis.z)
+                                    :Direction.get(axis.x, axis.y, axis.z);
+                        }else{
+                            double dx = lx-0.5;
+                            double dy = ly-0.5;
+                            if(Math.abs(dx)>=Math.abs(dy)){
+                                targetDir = dx<0?Direction.get(-xAxis.x, -xAxis.y, -xAxis.z):Direction.get(xAxis.x, xAxis.y, xAxis.z);
+                            }else{
+                                targetDir = dy<0?Direction.get(-yAxis.x, -yAxis.y, -yAxis.z):Direction.get(yAxis.x, yAxis.y, yAxis.z);
+                            }
+                        }
+                        SetblocksStateAction act = CondenserEditorHelper.buildToggleTubeFaceAction(condenser, pos, targetDir, editor.getSymmetry());
+                        if(!act.isEmpty()){
+                            editor.action(act, true);
+                            didSomething = true;
+                        }
+                    }else if(b.isInlet()&&editor.getSelectedBlockRecipe(0)!=null){
+                        net.ncplanner.plannerator.multiblock.overhaul.condenser.Block copy = (net.ncplanner.plannerator.multiblock.overhaul.condenser.Block)b.copy();
+                        copy.setRecipe(editor.getSelectedBlockRecipe(0));
+                        SetblocksStateAction act = new SetblocksStateAction().put(pos, copy);
+                        editor.action(act, true);
+                        didSomething = true;
+                    }
+                }
                 if(multiblock instanceof OverhaulSFR){
                     net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.Block b = (net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.Block)block;
                     if(b.template.toggled!=null||b.template.unToggled!=null){

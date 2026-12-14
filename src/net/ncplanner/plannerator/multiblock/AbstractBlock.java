@@ -117,6 +117,15 @@ public abstract class AbstractBlock implements Pinnable{
     public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, ArrayList<EditorOverlay> overlays, Multiblock multiblock){
         render(renderer, x, y, width, height, overlays, 1, multiblock);
     }
+    public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, ArrayList<EditorOverlay> overlays, Multiblock multiblock, Axis axis){
+        render(renderer, x, y, width, height, overlays, 1, multiblock, axis);
+    }
+    public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, ArrayList<EditorOverlay> overlays, float alpha, Multiblock multiblock, Axis axis){
+        render(renderer, x, y, width, height, overlays, alpha, multiblock);
+    }
+    public boolean isNativeMultipart(){
+        return false;
+    }
     public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, ArrayList<EditorOverlay> overlays, float alpha, Multiblock multiblock){
         if(getTexture()==null){
             renderer.setColor(new Color(255,0,255));

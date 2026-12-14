@@ -14,6 +14,7 @@ import net.ncplanner.plannerator.planner.file.ForgeConfig;
 import net.ncplanner.plannerator.planner.file.FormatReader;
 import net.ncplanner.plannerator.planner.file.recovery.RecoveryHandler;
 import net.ncplanner.plannerator.planner.ncpf.Project;
+import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulCondenserConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulDistillerConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulMSRConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulSFRConfigurationBuilder;
@@ -352,6 +353,41 @@ public class OverhaulNCConfigReader implements FormatReader{
             builder.recipe("low_pressure_steam", "Low Pressure Steam", "fluids/lps", lqs, rPows.getDouble(1), rCoeffs.getDouble(1), 1, 2);
             builder.recipe("steam", "Steam", "fluids/steam", lqs, rPows.getDouble(2), rCoeffs.getDouble(2), 1, 2);
             ncpf.setConfiguration(builder.build());
+        }
+
+        // Condenser (uses heat_exchanger config section)
+        {
+            Config hx = config.get("heat_exchanger");
+            if(hx!=null){
+                OverhaulCondenserConfigurationBuilder condenser = new OverhaulCondenserConfigurationBuilder("NuclearCraft", "Unknown");
+                condenser.settings.minSize = hx.getInt("heat_exchanger_min_size", 1);
+                condenser.settings.maxSize = hx.getInt("heat_exchanger_max_size", 24);
+                condenser.settings.lmtd = hx.getBoolean("heat_exchanger_lmtd", false);
+                ConfigList coeffs = hx.getConfigList("heat_exchanger_heat_transfer_coefficient");
+                double cCopper = coeffs!=null&&coeffs.size()>0?coeffs.getDouble(0):16;
+                double cHardCarbon = coeffs!=null&&coeffs.size()>1?coeffs.getDouble(1):24;
+                double cThermo = coeffs!=null&&coeffs.size()>2?coeffs.getDouble(2):32;
+
+                condenser.block("nuclearcraft:heat_exchanger_casing", "Heat Exchanger Casing", "overhaul/condenser/casing").casing(true);
+                condenser.block("nuclearcraft:heat_exchanger_glass", "Heat Exchanger Glass", "overhaul/condenser/glass").casing(false);
+                condenser.block("nuclearcraft:condenser_controller", "Condenser Controller", "overhaul/condenser/controller").controller();
+                OverhaulCondenserConfigurationBuilder.BlockBuilder inlet = condenser.block("nuclearcraft:heat_exchanger_inlet", "Heat Exchanger Fluid Inlet", "overhaul/condenser/inlet").inlet();
+                condenser.block("nuclearcraft:heat_exchanger_outlet", "Heat Exchanger Fluid Outlet", "overhaul/condenser/outlet").outlet();
+                condenser.block("nuclearcraft:heat_exchanger_redstone_port", "Heat Exchanger Redstone Port", "overhaul/condenser/redstone_port").port();
+                condenser.block("nuclearcraft:heat_exchanger_computer_port", "Heat Exchanger Computer Port", "overhaul/condenser/computer_port").port();
+                condenser.block("nuclearcraft:heat_exchanger_tube_copper", "Copper Heat Exchanger Tube", "overhaul/condenser/tube_copper").tube(cCopper);
+                condenser.block("nuclearcraft:heat_exchanger_tube_hard_carbon", "Hard Carbon Heat Exchanger Tube", "overhaul/condenser/tube_hard_carbon").tube(cHardCarbon);
+                condenser.block("nuclearcraft:heat_exchanger_tube_thermoconducting", "Thermoconducting Alloy Heat Exchanger Tube", "overhaul/condenser/tube_thermoconducting").tube(cThermo);
+
+                condenser.recipe(inlet.block, "exhaust_steam", 16, "Exhaust Steam", "fluids/exhaust_steam", "condensate_water", 1, "Condensate Water", "fluids/water", 32, 550, 350, 0, 0);
+                condenser.recipe(inlet.block, "low_quality_steam", 32, "Low Quality Steam", "fluids/lqs", "condensate_water", 1, "Condensate Water", "fluids/water", 2, 350, 350, 0, 0);
+
+                condenser.dissipationFluid("water", "Water", "fluids/water", 300);
+                condenser.dissipationFluid("liquid_nitrogen", "Liquid Nitrogen", "overhaul/nitrogen", 70);
+                condenser.dissipationFluid("liquid_helium", "Liquid Helium", "fluids/liquidhelium", 4);
+
+                ncpf.setConfiguration(condenser.build());
+            }
         }
 
         // Large Machines

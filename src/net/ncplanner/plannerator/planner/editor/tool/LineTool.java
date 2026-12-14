@@ -1,6 +1,7 @@
 package net.ncplanner.plannerator.planner.editor.tool;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
 import net.ncplanner.plannerator.multiblock.Axis;
@@ -8,6 +9,10 @@ import net.ncplanner.plannerator.multiblock.BlockPos;
 import net.ncplanner.plannerator.multiblock.BoundingBox;
 import net.ncplanner.plannerator.multiblock.editor.EditorSpace;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblocksAction;
+import net.ncplanner.plannerator.multiblock.editor.action.SetblocksStateAction;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.Block;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.CondenserEditorHelper;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.OverhaulCondenser;
 import net.ncplanner.plannerator.multiblock.symmetry.Symmetry;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.editor.Editor;
@@ -26,6 +31,13 @@ public class LineTool extends EditorTool{
     }
     @Override
     public void drawGhosts(PlanneratorRenderer renderer, EditorSpace editorSpace, int x1, int y1, int x2, int y2, int blocksWide, int blocksHigh, Axis axis, int layer, float x, float y, float width, float height, int blockSize, Image texture){
+        if(CondenserEditorHelper.isTubeSelected(editor, id)){
+            OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+            if(leftDragEnd!=null&&leftDragStart!=null){
+                CondenserEditorHelper.drawTubeStrokeGhosts(renderer, condenser, (Block)editor.getSelectedBlock(id), CondenserEditorHelper.orthogonalLine(leftDragStart, leftDragEnd), editor.getSymmetry(), editor, id, x1, y1, x2, y2, axis, layer, x, y, blockSize);
+            }
+            return;
+        }
         BoundingBox bbox = editor.getMultiblock().getBoundingBox();
         renderer.setWhite(.5f);
         if(leftDragEnd!=null&&leftDragStart!=null)raytrace(leftDragStart, leftDragEnd, (pos) -> {
@@ -83,18 +95,33 @@ public class LineTool extends EditorTool{
     @Override
     public void mouseReleased(Object obj, EditorSpace editorSpace, BlockPos pos, int button){
         if(button==0&&leftDragStart!=null){
-            SetblocksAction set = new SetblocksAction(editor.getSelectedBlock(id));
-            raytrace(leftDragStart, pos, (p) -> {
-                if(editorSpace.isSpaceValid(set.block, p))set.add(p);
-            });
-            set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
-            if(!set.isEmpty())editor.setblocks(id, set);
+            if(CondenserEditorHelper.isTubeSelected(editor, id)){
+                OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+                List<BlockPos> line = CondenserEditorHelper.orthogonalLine(leftDragStart, pos);
+                SetblocksStateAction act = CondenserEditorHelper.buildTubeStrokeAction(condenser, (Block)editor.getSelectedBlock(id), line, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else{
+                SetblocksAction set = new SetblocksAction(editor.getSelectedBlock(id));
+                raytrace(leftDragStart, pos, (p) -> {
+                    if(editorSpace.isSpaceValid(set.block, p))set.add(p);
+                });
+                set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
+                if(!set.isEmpty())editor.setblocks(id, set);
+            }
         }
         if(button==1&&rightDragStart!=null){
-            SetblocksAction set = new SetblocksAction(null);
-            raytrace(rightDragStart, pos, set::add);
-            set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
-            if(!set.isEmpty())editor.setblocks(id, set);
+            if(editor.getMultiblock() instanceof OverhaulCondenser){
+                OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+                ArrayList<BlockPos> cells = new ArrayList<>();
+                raytrace(rightDragStart, pos, cells::add);
+                SetblocksStateAction act = CondenserEditorHelper.buildTubeEraseAction(condenser, cells, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else{
+                SetblocksAction set = new SetblocksAction(null);
+                raytrace(rightDragStart, pos, set::add);
+                set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
+                if(!set.isEmpty())editor.setblocks(id, set);
+            }
         }
         mouseReset(editorSpace, button);
     }
