@@ -75,6 +75,7 @@ public class MenuMain extends Menu{
     });
     private Button saveFile = add(new Button("Save", false).setTooltip("Save all multiblocks to a file"));
     private Button loadFile = add(new Button("Load", false).setTooltip("Load a file, replacing all current multiblocks"));
+    private Button graphButton = add(new Button("Connect Multiblocks", true, true).setTooltip("Connect multiblock inputs and outputs"));
     private Button editMetadata = add(new Button("", true).setTooltip("Edit metadata"));
     private Button vr = new Button("VR", true).setTooltip("Enter VR");
     private Button settings = add(new Button("", true){
@@ -329,6 +330,10 @@ public class MenuMain extends Menu{
             metadating = true;
             forceMetaUpdate = true;
         });
+        graphButton.addAction(() -> {
+            float sidebarW = Math.max(200, Math.min(270, gui.getWidth()*0.2f));
+            gui.open(new MenuTransition(gui, this, new MenuGraph(gui, this), MenuTransition.SplitTransitionX.slideIn(sidebarW/gui.getWidth()), 5));
+        });
         settings.addAction(() -> {
             gui.open(new MenuTransition(gui, this, new MenuSettings(gui, this), MenuTransition.SplitTransitionX.slideIn(384f/gui.getWidth()), 5));
         });
@@ -353,6 +358,7 @@ public class MenuMain extends Menu{
                     ((OverhaulTurbine)m).inputs.remove(multiblock);
                 }
             }
+            Core.graph.removeMultiblock(multiblock);
             Core.multiblocks.remove(multiblock);
             Core.saved = false;
             onOpened();
@@ -362,10 +368,12 @@ public class MenuMain extends Menu{
             try{
                 if(selected instanceof OverhaulSFR){
                     OverhaulMSR msr = ((OverhaulSFR) selected).convertToMSR();
+                    Core.graph.removeMultiblock(selected);
                     Core.multiblocks.set(Core.multiblocks.indexOf(selected), msr);
                     Core.saved = false;
                 }else if(selected instanceof OverhaulMSR){
                     OverhaulSFR sfr = ((OverhaulMSR) selected).convertToSFR();
+                    Core.graph.removeMultiblock(selected);
                     Core.multiblocks.set(Core.multiblocks.indexOf(selected), sfr);
                     Core.saved = false;
                 }
@@ -494,7 +502,7 @@ public class MenuMain extends Menu{
         if(!pendingWrites.isEmpty()){
             pendingWrites.dequeue().write();
         }
-        convertOverhaulMSFR.x = editMetadata.x = gui.getWidth()/3;
+        convertOverhaulMSFR.x = graphButton.x = editMetadata.x = gui.getWidth()/3;
         exportMain.width = importFile.width = exportMultiblock.width = saveFile.width = loadFile.width = gui.getWidth()/12;
         exportMultiblock.x = importFile.width;
         saveFile.x = exportMultiblock.x+exportMultiblock.width;
@@ -523,17 +531,26 @@ public class MenuMain extends Menu{
         addMultiblock.x = gui.getWidth()/3-gui.getHeight()/16;
         addMultiblock.y = gui.getHeight()/16;
         addMultiblock.width = addMultiblock.height = gui.getHeight()/16;
-        convertOverhaulMSFR.width = editMetadata.width+(Core.vr?vr.width:0);
+        float actionRowWidth = editMetadata.width+(Core.vr?vr.width:0);
+        graphButton.y = addMultiblock.y;
+        graphButton.height = addMultiblock.height;
         convertOverhaulMSFR.y = addMultiblock.y;
         if(getSelectedMultiblock() instanceof OverhaulSFR){
+            graphButton.width = actionRowWidth/2;
+            convertOverhaulMSFR.x = graphButton.x+graphButton.width;
+            convertOverhaulMSFR.width = actionRowWidth-graphButton.width;
             convertOverhaulMSFR.enabled = Core.project.conglomeration.hasConfiguration(OverhaulMSRConfiguration::new)&&!(adding||metadating)&&Core.isControlPressed();
             convertOverhaulMSFR.text = "Convert to MSR (Hold Control)";
             convertOverhaulMSFR.setTooltip("Convert the currently selected multiblock to an Overhaul MSR\nWARNING: All fuels will be converted to their Flouride counterparts");
         }else if(getSelectedMultiblock() instanceof OverhaulMSR){
+            graphButton.width = actionRowWidth/2;
+            convertOverhaulMSFR.x = graphButton.x+graphButton.width;
+            convertOverhaulMSFR.width = actionRowWidth-graphButton.width;
             convertOverhaulMSFR.enabled = Core.project.conglomeration.hasConfiguration(OverhaulSFRConfiguration::new)&&!(adding||metadating)&&Core.isControlPressed();
             convertOverhaulMSFR.text = "Convert to SFR (Hold Control)";
             convertOverhaulMSFR.setTooltip("Convert the currently selected multiblock to an Overhaul SFR\nWARNING: All fuels will be converted to their Oxide counterparts");
         }else{
+            graphButton.width = actionRowWidth;
             convertOverhaulMSFR.enabled = false;
             convertOverhaulMSFR.y = -convertOverhaulMSFR.height*100;
             convertOverhaulMSFR.width = 0;
@@ -541,6 +558,7 @@ public class MenuMain extends Menu{
         credits.y = gui.getHeight()-credits.height;
         credits.x = gui.getWidth()-credits.width;
         addMultiblock.enabled = !(adding||metadating);
+        graphButton.enabled = !(adding||metadating);
         editMetadata.enabled = !(adding||metadating);
         settings.enabled = !(adding||metadating);
         buttonSidePanel.enabled = !(adding||metadating);
