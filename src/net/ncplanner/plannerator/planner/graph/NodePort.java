@@ -48,6 +48,10 @@ public class NodePort{
      */
     public double usedRate;
     /**
+     * Downstream demand propagated backward from targets/consumers during graph evaluation.
+     */
+    public double demandedRate;
+    /**
      * Whether this input port is optional when unlinked (assumes infinite external supply).
      */
     public boolean optional = true;
