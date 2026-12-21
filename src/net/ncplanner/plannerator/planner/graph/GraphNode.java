@@ -1,4 +1,5 @@
 package net.ncplanner.plannerator.planner.graph;
+import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +35,9 @@ public abstract class GraphNode{
     }
     public abstract String getTitle();
     public abstract String getSubtitle();
+    public Image getIcon(){
+        return null;
+    }
     public abstract void refreshPorts();
     /**
      * Evaluate this node given the supplied input rates for linked input ports.
@@ -71,9 +75,11 @@ public abstract class GraphNode{
         int portRows = Math.max(1, inputPorts.size()+outputPorts.size());
         int sections = (inputPorts.isEmpty()?0:1)+(outputPorts.isEmpty()?0:1);
         int diagRows = Math.min(diagnostics.size(), 2);
+        boolean upgradeRow = (this instanceof MachineGraphNode)&&((MachineGraphNode)this).hasVisibleUpgrades();
         float rawH = HEADER_HEIGHT
                 +sections*SECTION_HEADER_HEIGHT
                 +portRows*PORT_ROW_HEIGHT
+                +(upgradeRow?22:0)
                 +(diagRows>0?(6+diagRows*18):0)
                 +8;
         width = GRID_SIZE*14;

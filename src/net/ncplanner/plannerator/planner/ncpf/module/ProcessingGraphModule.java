@@ -4,11 +4,15 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import net.ncplanner.plannerator.multiblock.Multiblock;
+import net.ncplanner.plannerator.ncpf.NCPFElement;
 import net.ncplanner.plannerator.ncpf.io.NCPFList;
 import net.ncplanner.plannerator.ncpf.io.NCPFObject;
+import net.ncplanner.plannerator.ncpf.module.NCPFMachineRecipesModule;
 import net.ncplanner.plannerator.ncpf.module.NCPFModule;
+import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.graph.GraphLink;
 import net.ncplanner.plannerator.planner.graph.GraphNode;
+import net.ncplanner.plannerator.planner.graph.MachineGraphNode;
 import net.ncplanner.plannerator.planner.graph.MultiblockGraphNode;
 import net.ncplanner.plannerator.planner.graph.NodePort;
 import net.ncplanner.plannerator.planner.graph.ProcessingGraph;
@@ -71,6 +75,20 @@ public class ProcessingGraphModule extends NCPFModule{
                 obj.setFloat("x", node.x);
                 obj.setFloat("y", node.y);
                 nodesData.add(obj);
+            }else if(node instanceof MachineGraphNode){
+                MachineGraphNode mNode = (MachineGraphNode)node;
+                int nodeIdx = nodesData.size();
+                nodeIndices.put(node, nodeIdx);
+                NCPFObject obj = new NCPFObject();
+                obj.setString("type", "machine");
+                obj.setString("machine_id", mNode.machineId);
+                obj.setInteger("recipe_index", mNode.recipeIndex);
+                obj.setInteger("count", mNode.machineCount);
+                if(mNode.speedUpgrades>0)obj.setInteger("speed_upgrades", mNode.speedUpgrades);
+                if(mNode.energyUpgrades>0)obj.setInteger("energy_upgrades", mNode.energyUpgrades);
+                obj.setFloat("x", node.x);
+                obj.setFloat("y", node.y);
+                nodesData.add(obj);
             }
         }
         for(GraphLink link : graph.links){
@@ -106,6 +124,38 @@ public class ProcessingGraphModule extends NCPFModule{
                     mbNode.updateLayoutSize();
                     graph.nodes.add(mbNode);
                     node = mbNode;
+                }
+            }else if(obj!=null&&"machine".equals(obj.getString("type"))){
+                String machineId = obj.getString("machine_id");
+                Integer recipeIdx = obj.getInteger("recipe_index");
+                Integer count = obj.getInteger("count");
+                if(machineId!=null){
+                    NCPFElement recipe = null;
+                    int resolvedIdx = recipeIdx!=null?recipeIdx:0;
+                    NCPFMachineRecipesModule mr = Core.project!=null?Core.project.getMachineRecipes():null;
+                    if(mr!=null&&mr.machines.containsKey(machineId)){
+                        NCPFMachineRecipesModule.MachineEntry entry = mr.machines.get(machineId);
+                        if(resolvedIdx>=0&&resolvedIdx<entry.recipes.size()){
+                            recipe = entry.recipes.get(resolvedIdx);
+                        }else if(!entry.recipes.isEmpty()){
+                            resolvedIdx = 0;
+                            recipe = entry.recipes.get(0);
+                        }
+                    }
+                    MachineGraphNode mNode = new MachineGraphNode(machineId, resolvedIdx, recipe);
+                    if(count!=null&&count>0)mNode.machineCount = count;
+                    Integer spd = obj.getInteger("speed_upgrades");
+                    Integer eng = obj.getInteger("energy_upgrades");
+                    if(spd!=null&&spd>0)mNode.speedUpgrades = Math.min(64, spd);
+                    if(eng!=null&&eng>0)mNode.energyUpgrades = Math.min(64, eng);
+                    Float x = obj.getFloat("x");
+                    Float y = obj.getFloat("y");
+                    if(x!=null)mNode.x = x;
+                    if(y!=null)mNode.y = y;
+                    mNode.refreshPorts();
+                    mNode.updateLayoutSize();
+                    graph.nodes.add(mNode);
+                    node = mNode;
                 }
             }
             loadedNodes.add(node);

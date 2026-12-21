@@ -718,6 +718,7 @@ public class Core{
         configuration = new Configuration(configuration.toProject(), configuration.path);
         project.configuration = configuration.configuration;
         project.addons = configuration.addons;
+        configuration.imposeModules(project);
         project.conglomerate();
         lastLoadedConfig = configuration.path;
     }
