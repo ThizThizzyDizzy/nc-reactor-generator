@@ -69,7 +69,7 @@ public class MenuMain extends Menu{
         }
         @Override
         public void render2d(double deltaTime){
-            setSelectedIndex(0);
+            if(!isDown)setSelectedIndex(0);
             super.render2d(deltaTime);
         }
     });

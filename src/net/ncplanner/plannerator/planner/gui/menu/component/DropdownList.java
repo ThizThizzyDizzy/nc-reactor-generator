@@ -13,6 +13,7 @@ public class DropdownList extends Component{
     public boolean isDown = false;
     public ArrayList<Component> allComponents = new ArrayList<>();
     private boolean showButton = true;
+    private Component pressedOption;
     public DropdownList(){
         this(0, 0, 0, 0);
     }
@@ -34,20 +35,22 @@ public class DropdownList extends Component{
             }
             @Override
             public void onMouseButton(double x, double y, int button, int action, int mods){
+                Component option = mouseFocusedComponent;
                 super.onMouseButton(x, y, button, action, mods);
-                if(button==0&&action==GLFW_PRESS&&!Core.isShiftPressed()
-                        &&x>=0&&x<width-(hasVertScrollbar()?vertScrollbarWidth:0)
-                        &&y>=0&&y<height-(hasHorizScrollbar()?horizScrollbarHeight:0)){
-                    for(Component component : components){
-                        if(MathUtil.isPointWithinRect(x+getHorizScroll(), y+getVertScroll(), component.x, component.y, component.x+component.width, component.y+component.height)){
-                            isDown = false;
-                            DropdownList.this.components.remove(list);
-                            DropdownList.this.components.remove(searchBox);
-                            break;
-                        }
-                    }
+                boolean shift = (mods&GLFW_MOD_SHIFT)!=0;
+                if(button==GLFW_MOUSE_BUTTON_LEFT&&action==GLFW_PRESS){
+                    pressedOption = shift?null:option;
                 }
-                if(button==0&&action==GLFW_PRESS&&Core.isShiftPressed()){
+                if(button==GLFW_MOUSE_BUTTON_LEFT&&action==GLFW_RELEASE){
+                    // Buttons run their actions on release, so keep the row mounted through dispatch.
+                    if(option!=null&&option==pressedOption&&isMouseFocused){
+                        isDown = false;
+                        DropdownList.this.components.remove(list);
+                        DropdownList.this.components.remove(searchBox);
+                    }
+                    pressedOption = null;
+                }
+                if(button==GLFW_MOUSE_BUTTON_LEFT&&action==GLFW_PRESS&&shift){
                     //doing it again, but this time not actually passing events, just checking for pinned stuff to toggle
                     if(x>width-(hasVertScrollbar()?vertScrollbarWidth:0)||y>height-(hasHorizScrollbar()?horizScrollbarHeight:0)){//Click events on the scrollbar
                         x=y=Double.NaN;
@@ -111,6 +114,7 @@ public class DropdownList extends Component{
     public void render2d(double deltaTime){
         if(!isFocused){
             isDown = false;
+            pressedOption = null;
             components.remove(searchBox);
             components.remove(list);
         }
