@@ -43,7 +43,7 @@ public class DefinedPlanneratorRecipe<DefinedBlock extends BlockRecipesElement, 
         defined.setRecipes(get.apply(defined));
     }
     public List<DefinedRecipe> getBlockRecipes(DefinedBlock defined){
-        return get.apply(defined);
+        return recipeContainingFunctionModule.get()==null?null:get.apply(defined);
     }
     public void clearBlockRecipes(DefinedBlock defined){
         get.apply(defined).clear();

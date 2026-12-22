@@ -17,7 +17,6 @@ import net.ncplanner.plannerator.multiblock.BoundingBox;
 import net.ncplanner.plannerator.multiblock.CuboidalMultiblock;
 import net.ncplanner.plannerator.multiblock.Direction;
 import net.ncplanner.plannerator.multiblock.Multiblock;
-import net.ncplanner.plannerator.multiblock.PartCount;
 import net.ncplanner.plannerator.multiblock.configuration.TextureManager;
 import net.ncplanner.plannerator.multiblock.editor.Action;
 import net.ncplanner.plannerator.multiblock.editor.Decal;
@@ -77,9 +76,8 @@ import net.ncplanner.plannerator.planner.gui.menu.component.editor.MenuComponent
 import net.ncplanner.plannerator.planner.gui.menu.component.editor.MenuComponentSuggestion;
 import net.ncplanner.plannerator.planner.gui.menu.component.editor.MenuComponentSuggestor;
 import net.ncplanner.plannerator.planner.gui.menu.component.editor.MenuComponentTurbineRotorGraph;
-import net.ncplanner.plannerator.planner.gui.menu.component.layout.legacy.LegacyGridLayout;
-import net.ncplanner.plannerator.planner.gui.menu.dialog.MenuDialog;
 import net.ncplanner.plannerator.planner.gui.menu.dialog.MenuOverlaySettings;
+import net.ncplanner.plannerator.planner.gui.menu.dialog.MenuPartsList;
 import net.ncplanner.plannerator.planner.gui.menu.dialog.MenuSymmetrySettings;
 import net.ncplanner.plannerator.planner.module.Module;
 import net.ncplanner.plannerator.planner.ncpf.configuration.BlockRecipesElement;
@@ -251,20 +249,7 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
         overlaySettings.addAction(() -> {
             new MenuOverlaySettings(gui, this, overlays, multiblock).open();
         });
-        partsList.addAction(() -> {
-            new MenuDialog(gui, this){
-                {
-                    LegacyGridLayout gl = new LegacyGridLayout(48, 1);
-                    gl.width = 512;
-                    ArrayList<PartCount> parts = multiblock.getPartsList();
-                    parts.forEach((t) -> {
-                        gl.add(new Label(t.getImage(), t.count+"x "+t.name).alignLeft());
-                    });
-                    setContent(gl);
-                    addButton("Close", true);
-                }
-            }.open();
-        });
+        partsList.addAction(() -> new MenuPartsList(this, multiblock.getPartsList()).open());
         generate.enabled = multiblock.supportsGeneration();
         if(!generate.enabled)generate.setTooltip("Generation is not available for this multiblock type");
         generate.addAction(() -> {

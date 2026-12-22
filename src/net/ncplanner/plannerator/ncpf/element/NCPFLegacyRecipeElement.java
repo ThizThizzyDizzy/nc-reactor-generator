@@ -29,8 +29,11 @@ public class NCPFLegacyRecipeElement extends NCPFSettingsElement{
         for(NCPFElementStack stack : first){
             int match = -1;
             for(int i = 0; i<remaining.size(); i++){
-                NCPFElementStack candidate = remaining.get(i);
-                if(stack.amount==candidate.amount&&stack.definition.matches(candidate.definition)){match = i;break;}
+                NCPFElementStack other = remaining.get(i);
+                if(stack.amount==other.amount&&stack.definition.matches(other.definition)){
+                    match = i;
+                    break;
+                }
             }
             if(match<0)return false;
             remaining.remove(match);
