@@ -25,6 +25,7 @@ import net.ncplanner.plannerator.multiblock.generator.lite.anim.SpinAnimation;
 import net.ncplanner.plannerator.multiblock.generator.lite.condition.Condition;
 import net.ncplanner.plannerator.multiblock.generator.lite.mutator.GeneratorMutator;
 import net.ncplanner.plannerator.multiblock.generator.lite.mutator.Mutator;
+import net.ncplanner.plannerator.multiblock.generator.lite.overhaulDistiller.LiteOverhaulDistiller;
 import net.ncplanner.plannerator.multiblock.generator.lite.variable.Variable;
 import net.ncplanner.plannerator.multiblock.generator.lite.variable.setting.Setting;
 import net.ncplanner.plannerator.multiblock.generator.lite.variable.setting.Parameter;
@@ -54,8 +55,13 @@ public class MenuGenerator<T extends LiteMultiblock> extends Menu{
         ArrayList<Variable> vars = new ArrayList<>();
         getAllVariables(vars, names);
         int idx = names.indexOf(name);
+        if(idx==-1&&multiblock instanceof LiteOverhaulDistiller){
+            // Saved Distiller generator rules used the former Distribution Bonus label.
+            if(name.equals("multiblock.Liquid Distributor Bonus"))idx = names.indexOf("multiblock.Distribution Bonus");
+            if(name.equals("multiblock2.Liquid Distributor Bonus"))idx = names.indexOf("multiblock2.Distribution Bonus");
+        }
         if(idx==-1)throw new RuntimeException("Couldn't find variable: "+name);
-        return vars.get(names.indexOf(name));
+        return vars.get(idx);
     }
     public String getVariableName(Variable var){
         ArrayList<String> names = new ArrayList<>();

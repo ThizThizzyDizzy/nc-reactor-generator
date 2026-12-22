@@ -2,6 +2,95 @@
     "addons": [
         {
             "configuration": {
+                "nuclearcraft:overhaul_distiller": {
+                    "blocks": [],
+                    "recipes": [
+                        {
+                            "type": "legacy_recipe",
+                            "inputs": [
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "salt_water",
+                                    "amount": 10000
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "sodium_chloride_solution",
+                                    "amount": 666
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "water",
+                                    "amount": 9000
+                                }
+                            ],
+                            "modules": {
+                                "plannerator:display_name": {
+                                    "display_name": "Salt Water Distillation"
+                                },
+                                "nuclearcraft:overhaul_distiller:recipe_stats": {
+                                    "time": 1.0,
+                                    "power": 1.0,
+                                    "sieve_trays": 1
+                                }
+                            }
+                        },
+                        {
+                            "type": "legacy_recipe",
+                            "inputs": [
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "liquid_air",
+                                    "amount": 1000
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "nitrogen",
+                                    "amount": 38400,
+                                    "gaseous": true
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "oxygen",
+                                    "amount": 12800,
+                                    "gaseous": true
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "argon",
+                                    "amount": 6400,
+                                    "gaseous": true
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "neon",
+                                    "amount": 5120,
+                                    "gaseous": true
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "helium",
+                                    "amount": 1280,
+                                    "gaseous": true
+                                }
+                            ],
+                            "modules": {
+                                "plannerator:display_name": {
+                                    "display_name": "Liquid Air Distillation"
+                                },
+                                "nuclearcraft:overhaul_distiller:recipe_stats": {
+                                    "time": 1.0,
+                                    "power": 1.0,
+                                    "sieve_trays": 0
+                                }
+                            }
+                        }
+                    ]
+                },
                 "nuclearcraft:overhaul_turbine": {
                     "recipes": [
                         {
