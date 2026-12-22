@@ -17,6 +17,7 @@ public class CompiledOverhaulElectrolyzerConfiguration implements CompiledConfig
     public boolean[] blockCathodeTerminal, blockAnodeTerminal, blockCathode, blockAnode, blockDiaphragm, blockPlainCasing;
     public double[] cathodeEfficiency, anodeEfficiency, diaphragmEfficiency, diaphragmContact, recipeTime, recipePower, electrolyteEfficiency;
     public boolean[] recipeHasStats;
+    public long[] recipeFluidInputAmount;
     public NCPFElementDefinition[] electrolyteDefinition;
     public String[] electrolyteDisplayName, electrolyteGroup, recipeGroup;
     public Image[] electrolyteDisplayTexture;
@@ -88,6 +89,7 @@ public class CompiledOverhaulElectrolyzerConfiguration implements CompiledConfig
         c.recipePower = new double[n];
         c.recipeGroup = new String[n];
         c.recipeHasStats = new boolean[n];
+        c.recipeFluidInputAmount = new long[n];
         c.recipeInputPorts = new int[n];
         c.recipeOutputPorts = new int[n];
         for(int i = 0; i<n; i++){
@@ -96,6 +98,7 @@ public class CompiledOverhaulElectrolyzerConfiguration implements CompiledConfig
             c.recipeDisplayName[i] = r.getDisplayName();
             c.recipeDisplayTexture[i] = r.getDisplayTexture();
             c.recipeHasStats[i] = r.stats!=null;
+            c.recipeFluidInputAmount[i] = r.getFluidInputAmount();
             if(r.stats!=null){
                 c.recipeTime[i] = r.stats.timeMult;
                 c.recipePower[i] = r.stats.powerMult;

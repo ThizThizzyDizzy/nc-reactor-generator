@@ -211,13 +211,16 @@ public class LiteOverhaulElectrolyzer extends LiteMultiblock<OverhaulElectrolyze
     private void checkPorts(boolean output, int missing){
         if(missing>0)error("Missing "+missing+(output?" output":" input")+" port"+(missing==1?"":"s")+"!");
     }
+    private double getProcessRate(){
+        return recipe>=0&&processTime>0?configuration.recipeFluidInputAmount[recipe]/processTime:0;
+    }
     @Override
     public String getTooltip(){
         return (errors.isEmpty()?"":String.join("\n", errors)+"\n")+"Electrode regions: "+regionCount+"\nSpeed multiplier: "+MathUtil.round(speedMultiplier, 3)
                 +"\nElectrode efficiency multiplier: "+MathUtil.round(efficiencyMultiplier, 3)
                 +"\nElectrolyte efficiency multiplier: "+MathUtil.round(electrolyteEfficiency, 3)
                 +"\nPower multiplier: "+MathUtil.round(basePowerMultiplier, 3)+"\nPower use: "+MathUtil.round(processPower, 3)+" RF/t"
-                +(speedMultiplier>0?"\nProcess time: "+MathUtil.round(processTime, 3)+" ticks\nEnergy per process: "+MathUtil.round(processEnergy, 3)+" RF":"");
+                +(speedMultiplier>0?"\nProcess rate: "+MathUtil.round(getProcessRate(), 3)+" mB/t\nEnergy per process: "+MathUtil.round(processEnergy, 3)+" RF":"");
     }
 
     private VariableInt integer(String name, IntSupplier value){
@@ -237,6 +240,7 @@ public class LiteOverhaulElectrolyzer extends LiteMultiblock<OverhaulElectrolyze
         vars.add(decimal("Efficiency Multiplier", () -> efficiencyMultiplier));
         vars.add(decimal("Electrolyte Efficiency", () -> electrolyteEfficiency));
         vars.add(decimal("Process Time", () -> processTime));
+        vars.add(decimal("Process Rate", this::getProcessRate));
         vars.add(decimal("Power Use", () -> processPower));
         vars.add(decimal("Energy Per Process", () -> processEnergy));
         for(int i = 0; i<blockCount.length; i++){

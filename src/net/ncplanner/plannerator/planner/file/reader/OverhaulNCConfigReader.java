@@ -379,8 +379,8 @@ public class OverhaulNCConfigReader implements FormatReader{
                 e.block("nuclearcraft:machine_process_port", "Machine Process Port (Item Output)", "overhaul/machine/process_port_item_out").blockstate("machine_port_sorption", "item_out").processPort(true, false);
                 e.block("nuclearcraft:machine_process_port", "Machine Process Port (Input)", "overhaul/machine/process_port_fluid_in").blockstate("machine_port_sorption", "fluid_in").processPort(false);
                 e.block("nuclearcraft:machine_process_port", "Machine Process Port (Output)", "overhaul/machine/process_port_fluid_out").blockstate("machine_port_sorption", "fluid_out").processPort(true);
-                e.block("nuclearcraft:machine_reservoir_port", "Electrolyte Reservoir Port (Input)", "overhaul/machine/reservoir_port_out_input").blockstate("active", false).reservoirPort(false);
-                e.block("nuclearcraft:machine_reservoir_port", "Electrolyte Reservoir Port (Output)", "overhaul/machine/reservoir_port_out_output").blockstate("active", true).reservoirPort(true);
+                e.block("nuclearcraft:machine_reservoir_port", "Machine Reservoir Port (Input)", "overhaul/machine/reservoir_port_out_input").blockstate("active", false).reservoirPort(false);
+                e.block("nuclearcraft:machine_reservoir_port", "Machine Reservoir Port (Output)", "overhaul/machine/reservoir_port_out_output").blockstate("active", true).reservoirPort(true);
                 e.block("nuclearcraft:electrolyzer_cathode_terminal", "Cathode Terminal", "overhaul/machine/electrolyzer/cathode_terminal").cathodeTerminal();
                 e.block("nuclearcraft:electrolyzer_anode_terminal", "Anode Terminal", "overhaul/machine/electrolyzer/anode_terminal").anodeTerminal();
                 for(boolean cathode : new boolean[]{true,false}){
