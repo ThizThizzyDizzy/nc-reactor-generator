@@ -399,7 +399,7 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
     }
     @Override
     public String getPreviewTexture(){
-        return "overhaul/machine/electrolyzer/controller";
+        return "multiblocks/overhaul_electrolyzer";
     }
     @Override
     public boolean supportsGeneration(){
