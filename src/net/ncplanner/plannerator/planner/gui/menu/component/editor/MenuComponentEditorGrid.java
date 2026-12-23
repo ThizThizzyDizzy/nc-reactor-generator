@@ -14,10 +14,14 @@ import net.ncplanner.plannerator.multiblock.editor.EditorSpace;
 import net.ncplanner.plannerator.multiblock.editor.action.MSRAllShieldsAction;
 import net.ncplanner.plannerator.multiblock.editor.action.MSRSourceAction;
 import net.ncplanner.plannerator.multiblock.editor.action.MSRToggleAction;
+import net.ncplanner.plannerator.multiblock.editor.action.PBRAllShieldsAction;
+import net.ncplanner.plannerator.multiblock.editor.action.PBRSourceAction;
+import net.ncplanner.plannerator.multiblock.editor.action.PBRToggleAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SFRAllShieldsAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SFRSourceAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SFRToggleAction;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
+import net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.OverhaulPBR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
 import net.ncplanner.plannerator.multiblock.overhaul.fusion.OverhaulFusionReactor;
 import net.ncplanner.plannerator.planner.Core;
@@ -26,6 +30,7 @@ import net.ncplanner.plannerator.planner.editor.suggestion.Suggestion;
 import net.ncplanner.plannerator.planner.gui.Component;
 import net.ncplanner.plannerator.planner.gui.menu.MenuEdit;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulMSRConfiguration;
+import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulPBRConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulSFRConfiguration;
 import static org.lwjgl.glfw.GLFW.*;
 public class MenuComponentEditorGrid extends Component{
@@ -402,6 +407,32 @@ public class MenuComponentEditorGrid extends Component{
                             if(b.source!=null)idx = sources.indexOf(b.source.template)-1;
                             if(idx<-1)idx = sources.size()-1;
                             editor.action(new MSRSourceAction(b, idx==-1?null:sources.get(idx)), true);
+                            didSomething = true;
+                        }
+                    }
+                }
+                if(multiblock instanceof OverhaulPBR){
+                    net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block b = (net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block) block;
+                    if(b.template.toggled!=null||b.template.unToggled!=null){
+                        boolean isShield = b.template.neutronShield!=null||(b.template.unToggled!=null&&b.template.unToggled.neutronShield!=null);
+                        if(Core.isControlPressed()&&isShield)editor.action(new PBRAllShieldsAction(!b.isToggled()), true);
+                        else editor.action(new PBRToggleAction(b), true);
+                        didSomething = true;
+                    }
+                    if(b.template.fuelChamber!=null){
+                        boolean self = b.fuel!=null&&b.fuel.stats.selfPriming;
+                        if(!self){
+                            ArrayList<net.ncplanner.plannerator.planner.ncpf.configuration.overhaulPBR.BlockElement> sources = new ArrayList<>();
+                            for(net.ncplanner.plannerator.planner.ncpf.configuration.overhaulPBR.BlockElement possible : multiblock.getConfiguration().getConfiguration(OverhaulPBRConfiguration::new).blocks){
+                                if(possible.neutronSource!=null)sources.add(possible);
+                            }
+                            sources.sort((o1, o2) -> {
+                                return (int)((o1.neutronSource.efficiency-o2.neutronSource.efficiency)*10000);
+                            });
+                            int idx = sources.size()-1;
+                            if(b.source!=null)idx = sources.indexOf(b.source.template)-1;
+                            if(idx<-1)idx = sources.size()-1;
+                            editor.action(new PBRSourceAction(b, idx==-1?null:sources.get(idx)), true);
                             didSomething = true;
                         }
                     }

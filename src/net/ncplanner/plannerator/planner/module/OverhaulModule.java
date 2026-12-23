@@ -19,6 +19,7 @@ import net.ncplanner.plannerator.multiblock.generator.lite.LiteMultiblock;
 import net.ncplanner.plannerator.multiblock.generator.lite.overhaulSFR.LiteOverhaulSFR;
 import net.ncplanner.plannerator.multiblock.generator.lite.overhaulDistiller.LiteOverhaulDistiller;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
+import net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.OverhaulPBR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
 import net.ncplanner.plannerator.multiblock.overhaul.turbine.OverhaulTurbine;
 import net.ncplanner.plannerator.planner.Core;
@@ -459,6 +460,190 @@ public class OverhaulModule extends Module<Object>{
             }
         }
     }.addMode("Initial", "Shows the first flux propogation, before inactive cells are excluded").addMode("Final", "Shows the final flux propogation, after inactive cells are excluded and calculation is complete").addMode("Shutdown", "Shows the flux propogation after all neutron shields are closed");
+    private final EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block> pbrActiveModeratorOverlay = new EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block>("Active Moderators", "Highlights active moderators with a green outline", true){
+        @Override
+        public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block block, Multiblock multiblock){
+            if(block.isModeratorActive()){
+                block.drawOutline(renderer, x, y, width, height, Core.theme.getBlockColorOutlineActive());
+            }
+        }
+    };
+    private final EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block> pbrBlockRecipeOverlay = new EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block>("Block Recipes", "Shows the chosen recipe on blocks that have multiple recipes", true){
+        @Override
+        public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block block, Multiblock multiblock){
+            if(block.fuel!=null&&(block.template.parent==null?block.template.getBlockRecipes():block.template.parent.getBlockRecipes()).size()>1){
+                renderer.setWhite(block.template.parent==null?1:.75f);
+                renderer.drawImage(block.fuel.getDisplayTexture(), x+width*.25f, y+height*.25f, x+width*.75f, y+height*.75f);
+            }
+            if(block.irradiatorRecipe!=null&&(block.template.parent==null?block.template.getBlockRecipes():block.template.parent.getBlockRecipes()).size()>1){
+                renderer.setWhite(block.template.parent==null?1:.75f);
+                renderer.drawImage(block.irradiatorRecipe.getDisplayTexture(), x+width*.25f, y+height*.25f, x+width*.75f, y+height*.75f);
+            }
+        }
+    };
+    private final EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block> pbrPrimedChamberOverlay = new EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block>("Primed Chambers", "Shows which chambers are primed", true){
+        @Override
+        public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block block, Multiblock multiblock){
+            if(mode==1)return;
+            if(block.template.fuelChamber!=null&&block.fuel!=null){
+                boolean self = block.fuel.stats.selfPriming;
+                net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block src = block.source;
+                if(src!=null||self){
+                    block.drawCircle(renderer, x, y, width, height, Core.theme.getBlockColorSourceCircle(src==null?1:src.template.neutronSource.efficiency, self));
+                }
+            }
+        }
+        @Override
+        public void refresh(Multiblock multiblock){
+            decals.clear();
+            if(mode==0)return;
+            ((CuboidalMultiblock)multiblock).forEachInternalPosition((ps) -> {
+                BlockPos pos = (BlockPos)ps;
+                net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block b = (net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block)multiblock.getBlock(pos);
+                if(b!=null){
+                    net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block s = b.source;
+                    if(s!=null){
+                        Direction d = Direction.get(s.pos, b.pos);
+                        if(d==null)return;
+                        int dist = s.pos.taxicab(b.pos);
+                        decals.enqueue(new NeutronSourceTargetDecal(s.pos, d));
+                        for(int i = 1; i<dist; i++){
+                            decals.enqueue(new NeutronSourceLineDecal(b.pos.offset(d, -i), d));
+                        }
+                        decals.enqueue(new NeutronSourceDecal(b.pos, d.getOpposite()));
+                    }
+                }
+            });
+        }
+    }.addMode("Circle", "Shows a marker on primed chambers.").addMode("Decal", "Draws a line from neutron sources to the chambers they are priming").addMode("Both", "Shows a marker on primed chambers and a line to the neutron source priming them");
+    private final EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block> pbrClusterOverlay = new EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block>("Clusters", "Outlines clusters in the reactor", true){
+        @Override
+        public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block block, Multiblock multiblock){
+            OverhaulPBR.Cluster cluster = block.cluster;
+            if(cluster!=null){
+                Color primaryColor = null;
+                if(cluster.netHeat>0){
+                    primaryColor = Core.theme.getClusterOverheatingColor();
+                }
+                if(cluster.coolingPenaltyMult<1){
+                    primaryColor = Core.theme.getClusterOvercoolingColor();
+                }
+                if(primaryColor!=null){
+                    renderer.setColor(primaryColor, .125f);
+                    renderer.fillRect(x, y, x+width, y+height);
+                    renderer.setColor(primaryColor, .75f);
+                    float border = width/8;
+                    boolean top = cluster.contains(block.pos.offset(Direction.NZ));
+                    boolean right = cluster.contains(block.pos.offset(Direction.PX));
+                    boolean bottom = cluster.contains(block.pos.offset(Direction.PZ));
+                    boolean left = cluster.contains(block.pos.offset(Direction.NX));
+                    if(!top||!left||!cluster.contains(block.pos.offset(-1, 0, -1))){
+                        renderer.fillRect(x, y, x+border, y+border);
+                    }
+                    if(!top){
+                        renderer.fillRect(x+width/2-border, y, x+width/2+border, y+border);
+                    }
+                    if(!top||!right||!cluster.contains(block.pos.offset(1, 0, -1))){
+                        renderer.fillRect(x+width-border, y, x+width, y+border);
+                    }
+                    if(!right){
+                        renderer.fillRect(x+width-border, y+height/2-border, x+width, y+height/2+border);
+                    }
+                    if(!bottom||!right||!cluster.contains(block.pos.offset(1, 0, 1))){
+                        renderer.fillRect(x+width-border, y+height-border, x+width, y+height);
+                    }
+                    if(!bottom){
+                        renderer.fillRect(x+width/2-border, y+height-border, x+width/2+border, y+height);
+                    }
+                    if(!bottom||!left||!cluster.contains(block.pos.offset(-1, 0, 1))){
+                        renderer.fillRect(x, y+height-border, x+border, y+height);
+                    }
+                    if(!left){
+                        renderer.fillRect(x, y+height/2-border, x+border, y+height/2+border);
+                    }
+                }
+                Color secondaryColor = null;
+                if(!cluster.isConnectedToWall){
+                    secondaryColor = Core.theme.getClusterDisconnectedColor();
+                }
+                if(!cluster.isCreated()){
+                    secondaryColor = Core.theme.getClusterInvalidColor();
+                }
+                if(secondaryColor!=null){
+                    renderer.setColor(secondaryColor, .75f);
+                    float border = width/8;
+                    boolean top = cluster.contains(block.pos.offset(Direction.NZ));
+                    boolean right = cluster.contains(block.pos.offset(Direction.PX));
+                    boolean bottom = cluster.contains(block.pos.offset(Direction.PZ));
+                    boolean left = cluster.contains(block.pos.offset(Direction.NX));
+                    if(!top){
+                        renderer.fillRect(x+border, y, x+width/2-border, y+border);
+                        renderer.fillRect(x+width/2+border, y, x+width-border, y+border);
+                    }
+                    if(!right){
+                        renderer.fillRect(x+width-border, y+border, x+width, y+height/2-border);
+                        renderer.fillRect(x+width-border, y+height/2+border, x+width, y+height-border);
+                    }
+                    if(!bottom){
+                        renderer.fillRect(x+border, y+height-border, x+width/2-border, y+height);
+                        renderer.fillRect(x+width/2+border, y+height-border, x+width-border, y+height);
+                    }
+                    if(!left){
+                        renderer.fillRect(x, y+border, x+border, y+height/2-border);
+                        renderer.fillRect(x, y+height/2+border, x+border, y+height-border);
+                    }
+                }
+            }
+        }
+    };
+    private final EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block> pbrFluxOverlay = new EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block>("Neutron Flux Propogation", "Shows the neutron flux propogation through the reactor", false){
+        @Override
+        public void refresh(Multiblock<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block> multiblock){
+            decals.clear();
+            OverhaulPBR pbr = (OverhaulPBR)multiblock;
+            switch(mode){
+                case 0:
+                    for(Decal d : pbr.initialFluxDecals)decals.enqueue(d);
+                    break;
+                case 1:
+                    for(Decal d : pbr.finalFluxDecals)decals.enqueue(d);
+                    break;
+                case 2:
+                    for(Decal d : pbr.shutdownFluxDecals)decals.enqueue(d);
+                    break;
+            }
+            ArrayList<Decal> cellFluxes = new ArrayList<>();
+            HashSet<Decal> badCellFluxes = new HashSet<>();
+            HashSet<Decal> zeroCellFluxes = new HashSet<>();
+            for(Decal d : decals){
+                if(d instanceof CellFluxDecal){
+                    if(((CellFluxDecal)d).flux==0){
+                        zeroCellFluxes.add(d);
+                        continue;
+                    }
+                    for(Decal d2 : cellFluxes){
+                        if(d2.pos.equals(d.pos)){
+                            badCellFluxes.add(d2);
+                        }
+                    }
+                    cellFluxes.add(d);
+                }
+            }
+            for(Decal d : zeroCellFluxes){
+                if(d instanceof CellFluxDecal){
+                    for(Decal d2 : cellFluxes){
+                        if(d2.pos.equals(d.pos)){
+                            badCellFluxes.add(d);
+                        }
+                    }
+                }
+            }
+            for(Iterator<Decal> it = decals.iterator(); it.hasNext();){
+                Decal next = it.next();
+                if(badCellFluxes.contains(next))it.remove();
+            }
+        }
+    }.addMode("Initial", "Shows the first flux propogation, before inactive chambers are excluded").addMode("Final", "Shows the final flux propogation, after inactive chambers are excluded and calculation is complete").addMode("Shutdown", "Shows the flux propogation after all neutron shields are closed");
     @Override
     public void getEditorOverlays(Multiblock multiblock, ArrayList overlays){
         if(multiblock instanceof OverhaulSFR){
@@ -474,6 +659,13 @@ public class OverhaulModule extends Module<Object>{
             overlays.add(msrPrimedVesselOverlay);
             overlays.add(msrClusterOverlay);
             overlays.add(msrFluxOverlay);
+        }
+        if(multiblock instanceof OverhaulPBR){
+            overlays.add(pbrActiveModeratorOverlay);
+            overlays.add(pbrBlockRecipeOverlay);
+            overlays.add(pbrPrimedChamberOverlay);
+            overlays.add(pbrClusterOverlay);
+            overlays.add(pbrFluxOverlay);
         }
         if(multiblock instanceof OverhaulTurbine)overlays.add(validCoilOverlay);
     }

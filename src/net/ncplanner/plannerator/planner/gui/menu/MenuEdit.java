@@ -28,6 +28,7 @@ import net.ncplanner.plannerator.multiblock.editor.action.SetMultiblockRecipeAct
 import net.ncplanner.plannerator.multiblock.editor.action.SetSelectionAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblocksAction;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
+import net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.OverhaulPBR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
 import net.ncplanner.plannerator.multiblock.overhaul.fusion.OverhaulFusionReactor;
 import net.ncplanner.plannerator.multiblock.overhaul.turbine.OverhaulTurbine;
@@ -756,6 +757,16 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
             }
             select(id, is);
         }
+        if(multiblock instanceof OverhaulPBR){
+            OverhaulPBR opbr = (OverhaulPBR) multiblock;
+            OverhaulPBR.Cluster c = opbr.getCluster(opbr.getBlock(pos));
+            if(c==null)return;
+            ArrayList<BlockPos> is = new ArrayList<>();
+            for(AbstractBlock b : c.blocks){
+                is.add(b.pos);
+            }
+            select(id, is);
+        }
         if(multiblock instanceof OverhaulFusionReactor){
             OverhaulFusionReactor ofr = (OverhaulFusionReactor) multiblock;
             OverhaulFusionReactor.Cluster c = ofr.getCluster(ofr.getBlock(pos));
@@ -783,6 +794,16 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
         if(multiblock instanceof OverhaulMSR){
             OverhaulMSR omsr = (OverhaulMSR) multiblock;
             OverhaulMSR.Cluster c = omsr.getCluster(omsr.getBlock(pos));
+            if(c==null)return;
+            ArrayList<BlockPos> is = new ArrayList<>();
+            for(AbstractBlock b : c.blocks){
+                is.add(b.pos);
+            }
+            deselect(id, is);
+        }
+        if(multiblock instanceof OverhaulPBR){
+            OverhaulPBR opbr = (OverhaulPBR) multiblock;
+            OverhaulPBR.Cluster c = opbr.getCluster(opbr.getBlock(pos));
             if(c==null)return;
             ArrayList<BlockPos> is = new ArrayList<>();
             for(AbstractBlock b : c.blocks){
