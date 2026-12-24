@@ -576,17 +576,27 @@ public class MenuMain extends Menu{
         multiblockCancel.y = gui.getHeight()-gui.getHeight()/8*1.5f-multiblockCancel.height/2;
         int count = multiblockButtons.size();
         if(count>0){
-            int rows = count<=4?1:(int)Math.ceil(count/4.0);
-            int cols = (int)Math.ceil(count/(double)rows);
             float gapRatio = 0.14f;
             float topY = gui.getHeight()/8f;
             float cancelTop = gui.getHeight()-gui.getHeight()/8f*1.5f-gui.getHeight()/20f;
             float bottomY = cancelTop-gui.getHeight()/24f;
             float availW = gui.getWidth()*0.88f;
             float availH = Math.max(1, bottomY-topY);
-            float maxW = availW/(cols+(cols-1)*gapRatio);
-            float maxH = availH/(rows+(rows-1)*gapRatio);
-            float baseSize = Math.min(Math.min(maxW, maxH), gui.getHeight()*0.42f);
+            float maxCap = gui.getHeight()*0.42f;
+            int rows = 1;
+            int cols = count;
+            float baseSize = 0;
+            for(int r = 1; r<=count; r++){
+                int c = (int)Math.ceil(count/(double)r);
+                float maxW = availW/(c+(c-1)*gapRatio);
+                float maxH = availH/(r+(r-1)*gapRatio);
+                float size = Math.min(Math.min(maxW, maxH), maxCap);
+                if(size>baseSize){
+                    baseSize = size;
+                    rows = r;
+                    cols = c;
+                }
+            }
             float gap = baseSize*gapRatio;
             float totalH = rows*baseSize+(rows-1)*gap;
             float startY = topY+(availH-totalH)/2f;
