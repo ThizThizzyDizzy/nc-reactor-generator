@@ -3,6 +3,8 @@ import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.multiblock.overhaul.turbine.OverhaulTurbine;
 import net.ncplanner.plannerator.planner.Core;
+import net.ncplanner.plannerator.planner.graph.GraphLink;
+import net.ncplanner.plannerator.planner.graph.MultiblockGraphNode;
 import net.ncplanner.plannerator.planner.gui.Component;
 import net.ncplanner.plannerator.planner.gui.menu.MenuMain;
 import net.ncplanner.plannerator.planner.gui.menu.component.Button;
@@ -42,7 +44,23 @@ public class MenuComponentMultiblock extends Component{
             else renderer.setColor(Core.theme.getComponentColor(Core.getThemeIndex(this)));
         }
         renderer.fillRect(x, y, x+width, y+height);
-        if(main.getSelectedMultiblock()!=null&&main.getSelectedMultiblock() instanceof OverhaulTurbine&&((OverhaulTurbine)main.getSelectedMultiblock()).inputs.contains(multiblock)){
+        boolean isLinkedInput = false;
+        Multiblock selected = main.getSelectedMultiblock();
+        if(selected!=null){
+            if(selected instanceof OverhaulTurbine&&((OverhaulTurbine)selected).inputs.contains(multiblock)){
+                isLinkedInput = true;
+            }else{
+                for(GraphLink link : Core.graph.links){
+                    if(link.sourceNode instanceof MultiblockGraphNode&&link.targetNode instanceof MultiblockGraphNode
+                            &&((MultiblockGraphNode)link.sourceNode).multiblock==multiblock
+                            &&((MultiblockGraphNode)link.targetNode).multiblock==selected){
+                        isLinkedInput = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if(isLinkedInput){
             renderer.setColor(Core.theme.getMultiblockSelectedInputColor(), .25f);
             renderer.fillRect(x, y, x+width, y+height);
         }

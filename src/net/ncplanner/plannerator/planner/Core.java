@@ -57,6 +57,8 @@ import net.ncplanner.plannerator.planner.ncpf.Project;
 import net.ncplanner.plannerator.planner.ncpf.Design;
 import net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign;
 import net.ncplanner.plannerator.planner.theme.Theme;
+import net.ncplanner.plannerator.planner.graph.ProcessingGraph;
+import net.ncplanner.plannerator.planner.ncpf.module.ProcessingGraphModule;
 import net.ncplanner.plannerator.planner.tutorial.Tutorial;
 import net.ncplanner.plannerator.planner.ui.PlanneratorUI;
 import net.ncplanner.plannerator.planner.ui.component.layer.ComponentBackgroundLayer;
@@ -104,6 +106,7 @@ public class Core{
 
     public static final ArrayList<Multiblock> multiblocks = new ArrayList<>();
     public static final ArrayList<Multiblock> multiblockTypes = new ArrayList<>();
+    public static final ProcessingGraph graph = new ProcessingGraph();
     public static Project project = new Project();
     public static final GUI gui = new GUI(0);
     public static final HashMap<String, String> metadata = new HashMap<>();
@@ -517,6 +520,11 @@ public class Core{
         for(Multiblock multiblock : multiblocks)designs.add(multiblock.toDesign());
         project.designs.clear();
         project.designs.addAll(designs);
+        graph.syncWithMultiblocks(multiblocks);
+        ProcessingGraphModule graphModule = new ProcessingGraphModule();
+        graphModule.writeFromGraph(graph, multiblocks);
+        if(!graphModule.isEmpty())project.setModule(graphModule);
+        else project.modules.modules.remove(graphModule.name);
     }
     public static int autosave() throws IOException{
         synchronizeProjectDesigns();

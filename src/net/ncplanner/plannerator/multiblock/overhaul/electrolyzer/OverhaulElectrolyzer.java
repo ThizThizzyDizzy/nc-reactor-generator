@@ -49,6 +49,10 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
     public Electrolyte electrolyte;
     public int numControllers, missingCasings, regionCount;
     public double baseSpeedMultiplier, basePowerMultiplier, speedMultiplier, efficiencyMultiplier, electrolyteEfficiency, processTime, processPower, processEnergy;
+    /**
+     * Electrolyte reservoir fill fraction in [0, 1]; defaults to 1.0 (full steady-state reservoir) when unlinked.
+     */
+    public double electrolyteFillLevel = 1.0;
     public boolean structureValid;
     public final List<String> errors = new ArrayList<>();
     private LiteOverhaulElectrolyzer calculated;
@@ -334,10 +338,17 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
         basePowerMultiplier = calculated.basePowerMultiplier;
         speedMultiplier = calculated.speedMultiplier;
         efficiencyMultiplier = calculated.efficiencyMultiplier;
-        electrolyteEfficiency = calculated.electrolyteEfficiency;
-        processTime = calculated.processTime;
+        double fill = Math.max(0.0, Math.min(1.0, electrolyteFillLevel));
+        electrolyteEfficiency = calculated.electrolyteEfficiency*fill;
+        speedMultiplier = calculated.baseSpeedMultiplier*electrolyteEfficiency;
         processPower = calculated.processPower;
-        processEnergy = calculated.processEnergy;
+        if(speedMultiplier>0&&calculated.speedMultiplier>0){
+            processTime = calculated.processTime*(calculated.speedMultiplier/speedMultiplier);
+            processEnergy = processTime*processPower;
+        }else{
+            processTime = 0;
+            processEnergy = 0;
+        }
         structureValid = calculated.structureValid;
         errors.clear();errors.addAll(calculated.errors);
         forEachPosition(pos -> {

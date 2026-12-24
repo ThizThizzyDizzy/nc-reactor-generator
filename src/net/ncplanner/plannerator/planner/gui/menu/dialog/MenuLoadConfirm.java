@@ -13,6 +13,7 @@ import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulSFRConfigura
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulTurbineConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.UnderhaulSFRConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign;
+import net.ncplanner.plannerator.planner.ncpf.module.ProcessingGraphModule;
 public class MenuLoadConfirm extends MenuDialog{
     boolean requireConfirm = false;
     public MenuLoadConfirm(GUI gui, Menu parent, Project project, Runnable onLoad){
@@ -62,6 +63,7 @@ public class MenuLoadConfirm extends MenuDialog{
         textBox.addText("\nImport instead?");
         addButton("Load Anyway", () -> {
             Core.multiblocks.clear();
+            Core.graph.clear();
             Core.saved = true;
             Core.setConfiguration(new Configuration(project));
             for(Design d : project.designs){
@@ -70,6 +72,10 @@ public class MenuLoadConfirm extends MenuDialog{
                     ((MultiblockDesign)d).convertElements();
                     Core.multiblocks.add(((MultiblockDesign)d).toMultiblock());
                 }
+            }
+            ProcessingGraphModule graphModule = project.getModule(ProcessingGraphModule::new);
+            if(graphModule!=null){
+                graphModule.readIntoGraph(Core.graph, Core.multiblocks);
             }
             onLoad.run();
         }, true);

@@ -54,6 +54,10 @@ public class OverhaulTurbine extends CuboidalMultiblock<Block>{
     private long totalOutput, safeOutput, unsafeOutput;
     public ArrayList<Multiblock> inputs = new ArrayList<>();
     public final ArrayList<Integer> inputDesignIndices = new ArrayList<>();
+    /**
+     * External input rate (mb/t) supplied by the processing graph; negative when unlinked (uses maxInput).
+     */
+    public double linkedInputRate = -1;
     public double[] idealExpansion;
     public double[] actualExpansion;
     private boolean hasInlet, hasOutlet;
@@ -476,8 +480,11 @@ public class OverhaulTurbine extends CuboidalMultiblock<Block>{
             }
         }
         if(rotorValid){
+            if(linkedInputRate>=0&&linkedInputRate>maxInput){
+                text.addText("OVER-UTILIZED! Turbine will explode! ("+Math.round(linkedInputRate)+"/"+maxInput+" mb/t)", Core.theme.getTooltipInvalidTextColor());
+            }
             tooltip = "Total output: "+totalOutput+" RF/t\n"
-                +"Input: "+getInputRate()+"/"+maxInput+" mb/t\n"
+                +"Input: "+getInputRate()+"/"+maxInput+" mb/t"+(linkedInputRate>=0?" (Linked)":"")+"\n"
                 +"Power Efficiency: "+MathUtil.round(totalFluidEfficiency, 2)+" RF/mb\n"
                 +"Total Efficiency: "+MathUtil.percent(totalEfficiency, 2)+"\n"
                 +"Rotor Efficiency: "+MathUtil.percent(rotorEfficiency, 2)+"\n"
@@ -486,7 +493,7 @@ public class OverhaulTurbine extends CuboidalMultiblock<Block>{
                 +"Ideality Multiplier: "+MathUtil.percent(idealityMultiplier, 2);
         }else{
             tooltip = "Rotor Invalid!"+(blades==null?"":" ("+bladeCount+"/"+blades.length+")")+"\n"
-                +"Input: "+getInputRate()+"/"+maxInput+" mb/t\n"
+                +"Input: "+getInputRate()+"/"+maxInput+" mb/t"+(linkedInputRate>=0?" (Linked)":"")+"\n"
                 +"Coil Efficiency: "+MathUtil.percent(coilEfficiency, 2);
         }
         tooltip += getModuleTooltip();
@@ -539,17 +546,30 @@ public class OverhaulTurbine extends CuboidalMultiblock<Block>{
     protected boolean isCompatible(Multiblock<Block> other){
         return ((OverhaulTurbine)other).recipe==recipe;
     }
-    private int getInputRate(){
+    public int getInputRate(){
+        if(linkedInputRate>=0){
+            if(maxUnsafeInput>0)return (int)Math.round(Math.min(linkedInputRate, maxUnsafeInput));
+            return (int)Math.round(linkedInputRate);
+        }
         return maxInput;
-//        if(inputs.isEmpty())return maxInput;
-//        int input = 0;
-//        for(Multiblock m : inputs){
-//            ArrayList<FluidStack> outs = m.getFluidOutputs();
-//            for(FluidStack stack : outs){
-//                if(stack.name.equals(recipe.inputName))input+=stack.amount;
-//            }
-//        }
-//        return input;
+    }
+    public long getTotalOutput(){
+        return totalOutput;
+    }
+    public long getSafeOutput(){
+        return safeOutput;
+    }
+    public long getUnsafeOutput(){
+        return unsafeOutput;
+    }
+    public double getTotalEfficiency(){
+        return totalEfficiency;
+    }
+    public double getTotalFluidEfficiency(){
+        return totalFluidEfficiency;
+    }
+    public float getCoilEfficiency(){
+        return coilEfficiency;
     }
     @Override
     protected void getMainParts(ArrayList<PartCount> parts){
