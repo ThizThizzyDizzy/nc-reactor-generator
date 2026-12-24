@@ -186,4 +186,16 @@ public class NCPFMultipartModule extends NCPFModule{
             properties = new ArrayList<>(other.properties);
         }
     }
+    public static NCPFMultipartModule createTubeMultipart(){
+        NCPFMultipartModule module = new NCPFMultipartModule();
+        String[] dirs = {"down", "up", "north", "south", "west", "east"};
+        for(int i = 0; i<dirs.length; i++){
+            module.properties.add(new Property(dirs[i], 0, new Mapping("nbt_byte_array", "settings", i),
+                    new Choice("closed", 0),
+                    new Choice("open", 1),
+                    new Choice("closed_baffle", 2),
+                    new Choice("open_baffle", 3)));
+        }
+        return module;
+    }
 }

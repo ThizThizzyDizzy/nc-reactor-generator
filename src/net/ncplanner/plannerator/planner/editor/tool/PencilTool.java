@@ -11,6 +11,8 @@ import net.ncplanner.plannerator.multiblock.Direction;
 import net.ncplanner.plannerator.multiblock.editor.EditorSpace;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblocksAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblocksStateAction;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.CondenserEditorHelper;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.OverhaulCondenser;
 import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block;
 import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerEditorHelper;
 import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerEditorHelper.BaffleTarget;
@@ -50,7 +52,7 @@ public class PencilTool extends EditorTool{
                 if(HeatExchangerEditorHelper.isBaffleSelected(editor, id)){
                     Direction face = targetFaceFrom(obj);
                     if(editorSpace.isSpaceValid(selected, pos))addBaffleTarget(leftBaffleTargets, pos, face);
-                }else if(editorSpace.isSpaceValid(selected, pos)||isHXPortTouch(pos)){
+                }else if(editorSpace.isSpaceValid(selected, pos)||isHXPortTouch(pos)||CondenserEditorHelper.isPortTouch(editor, id, pos)){
                     leftSelectedBlocks.add(pos);
                 }
                 leftDragStart = pos;
@@ -80,6 +82,14 @@ public class PencilTool extends EditorTool{
                     stroke = new ArrayList<>(leftSelectedBlocks);
                 }
                 SetblocksStateAction act = HeatExchangerEditorHelper.buildTubeStrokeAction(hx, (Block)editor.getSelectedBlock(id), stroke, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else if(CondenserEditorHelper.isTubeSelected(editor, id)){
+                OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+                ArrayList<BlockPos> stroke;
+                synchronized(leftSelectedBlocks){
+                    stroke = new ArrayList<>(leftSelectedBlocks);
+                }
+                SetblocksStateAction act = CondenserEditorHelper.buildTubeStrokeAction(condenser, (net.ncplanner.plannerator.multiblock.overhaul.condenser.Block)editor.getSelectedBlock(id), stroke, editor.getSymmetry(), editor, id);
                 if(!act.isEmpty())editor.action(act, true);
             }else if(HeatExchangerEditorHelper.isBaffleSelected(editor, id)){
                 OverhaulHeatExchanger hx = (OverhaulHeatExchanger)editor.getMultiblock();
@@ -117,6 +127,14 @@ public class PencilTool extends EditorTool{
                 }
                 SetblocksStateAction act = HeatExchangerEditorHelper.buildTubeEraseAction(hx, cells, editor.getSymmetry(), editor, id);
                 if(!act.isEmpty())editor.action(act, true);
+            }else if(editor.getMultiblock() instanceof OverhaulCondenser){
+                OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+                ArrayList<BlockPos> cells;
+                synchronized(rightSelectedBlocks){
+                    cells = new ArrayList<>(rightSelectedBlocks);
+                }
+                SetblocksStateAction act = CondenserEditorHelper.buildTubeEraseAction(condenser, cells, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
             }else{
                 SetblocksAction set = new SetblocksAction(null);
                 synchronized(rightSelectedBlocks){
@@ -148,7 +166,9 @@ public class PencilTool extends EditorTool{
     @Override
     public void mouseDragged(Object obj, EditorSpace editorSpace, BlockPos pos, int button){
         if(button==0){
-            boolean tubeMode = HeatExchangerEditorHelper.isTubeSelected(editor, id);
+            boolean hxTubeMode = HeatExchangerEditorHelper.isTubeSelected(editor, id);
+            boolean condenserTubeMode = CondenserEditorHelper.isTubeSelected(editor, id);
+            boolean tubeMode = hxTubeMode||condenserTubeMode;
             boolean baffleMode = HeatExchangerEditorHelper.isBaffleSelected(editor, id);
             if(obj!=leftStart){
                 // Preserve cross-layer connection when dragging tubes or baffles to an adjacent layer!
@@ -167,7 +187,7 @@ public class PencilTool extends EditorTool{
                 }else{
                     leftDragStart = pos;
                     leftStart = obj;
-                    if(tubeMode&&(editorSpace.isSpaceValid(editor.getSelectedBlock(id), pos)||isHXPortTouch(pos))){
+                    if(tubeMode&&(editorSpace.isSpaceValid(editor.getSelectedBlock(id), pos)||isHXPortTouch(pos)||CondenserEditorHelper.isPortTouch(editor, id, pos))){
                         synchronized(leftSelectedBlocks){
                             if(leftSelectedBlocks.isEmpty()||!leftSelectedBlocks.get(leftSelectedBlocks.size()-1).equals(pos)){
                                 leftSelectedBlocks.add(pos);
@@ -195,9 +215,9 @@ public class PencilTool extends EditorTool{
                 }
                 if(leftDragStart.equals(pos))return;
                 if(tubeMode){
-                    for(BlockPos P : HeatExchangerEditorHelper.orthogonalLine(leftDragStart, pos)){
+                    for(BlockPos P : (condenserTubeMode?CondenserEditorHelper.orthogonalLine(leftDragStart, pos):HeatExchangerEditorHelper.orthogonalLine(leftDragStart, pos))){
                         if(P.equals(leftDragStart))continue;
-                        if(!editorSpace.isSpaceValid(editor.getSelectedBlock(id), P)&&!isHXPortTouch(P))continue;
+                        if(!editorSpace.isSpaceValid(editor.getSelectedBlock(id), P)&&!isHXPortTouch(P)&&!CondenserEditorHelper.isPortTouch(editor, id, P))continue;
                         synchronized(leftSelectedBlocks){
                             if(!leftSelectedBlocks.isEmpty()&&leftSelectedBlocks.get(leftSelectedBlocks.size()-1).equals(P))continue;
                             leftSelectedBlocks.add(P);
@@ -275,6 +295,13 @@ public class PencilTool extends EditorTool{
             synchronized(leftSelectedBlocks){
                 if(!leftSelectedBlocks.isEmpty()){
                     HeatExchangerEditorHelper.drawTubeStrokeGhosts(renderer, hx, (Block)editor.getSelectedBlock(id), leftSelectedBlocks, editor.getSymmetry(), editor, id, x1, y1, x2, y2, axis, layer, x, y, blockSize);
+                }
+            }
+        }else if(CondenserEditorHelper.isTubeSelected(editor, id)){
+            OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+            synchronized(leftSelectedBlocks){
+                if(!leftSelectedBlocks.isEmpty()){
+                    CondenserEditorHelper.drawTubeStrokeGhosts(renderer, condenser, (net.ncplanner.plannerator.multiblock.overhaul.condenser.Block)editor.getSelectedBlock(id), leftSelectedBlocks, editor.getSymmetry(), editor, id, x1, y1, x2, y2, axis, layer, x, y, blockSize);
                 }
             }
         }else if(HeatExchangerEditorHelper.isBaffleSelected(editor, id)){

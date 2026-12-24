@@ -10,6 +10,8 @@ import net.ncplanner.plannerator.multiblock.Direction;
 import net.ncplanner.plannerator.multiblock.editor.EditorSpace;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblocksAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblocksStateAction;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.CondenserEditorHelper;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.OverhaulCondenser;
 import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block;
 import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerEditorHelper;
 import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.OverhaulHeatExchanger;
@@ -46,6 +48,15 @@ public class RectangleTool extends EditorTool{
     }
     @Override
     public void drawGhosts(PlanneratorRenderer renderer, EditorSpace editorSpace, int x1, int y1, int x2, int y2, int blocksWide, int blocksHigh, Axis axis, int layer, float x, float y, float width, float height, int blockSize, Image texture){
+        if(CondenserEditorHelper.isTubeSelected(editor, id)){
+            OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+            if(leftDragEnd!=null&&leftDragStart!=null){
+                ArrayList<BlockPos> cells = new ArrayList<>();
+                foreach(leftDragStart, leftDragEnd, cells::add);
+                CondenserEditorHelper.drawTubeSetGhosts(renderer, condenser, (net.ncplanner.plannerator.multiblock.overhaul.condenser.Block)editor.getSelectedBlock(id), cells, editor.getSymmetry(), editor, id, x1, y1, x2, y2, axis, layer, x, y, blockSize);
+            }
+            return;
+        }
         if(HeatExchangerEditorHelper.isBaffleSelected(editor, id)){
             OverhaulHeatExchanger hx = (OverhaulHeatExchanger)editor.getMultiblock();
             if(leftDragEnd!=null&&leftDragStart!=null&&leftBaffleFace!=null){
@@ -133,6 +144,12 @@ public class RectangleTool extends EditorTool{
                 foreach(leftDragStart, pos, cells::add);
                 SetblocksStateAction act = HeatExchangerEditorHelper.buildTubeSetAction(hx, (Block)editor.getSelectedBlock(id), cells, editor.getSymmetry(), editor, id);
                 if(!act.isEmpty())editor.action(act, true);
+            }else if(CondenserEditorHelper.isTubeSelected(editor, id)){
+                OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+                ArrayList<BlockPos> cells = new ArrayList<>();
+                foreach(leftDragStart, pos, cells::add);
+                SetblocksStateAction act = CondenserEditorHelper.buildTubeSetAction(condenser, (net.ncplanner.plannerator.multiblock.overhaul.condenser.Block)editor.getSelectedBlock(id), cells, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
             }else if(HeatExchangerEditorHelper.isBaffleSelected(editor, id)){
                 OverhaulHeatExchanger hx = (OverhaulHeatExchanger)editor.getMultiblock();
                 ArrayList<BlockPos> cells = new ArrayList<>();
@@ -162,6 +179,12 @@ public class RectangleTool extends EditorTool{
                 ArrayList<BlockPos> cells = new ArrayList<>();
                 foreach(rightDragStart, pos, cells::add);
                 SetblocksStateAction act = HeatExchangerEditorHelper.buildTubeEraseAction(hx, cells, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else if(editor.getMultiblock() instanceof OverhaulCondenser){
+                OverhaulCondenser condenser = (OverhaulCondenser)editor.getMultiblock();
+                ArrayList<BlockPos> cells = new ArrayList<>();
+                foreach(rightDragStart, pos, cells::add);
+                SetblocksStateAction act = CondenserEditorHelper.buildTubeEraseAction(condenser, cells, editor.getSymmetry(), editor, id);
                 if(!act.isEmpty())editor.action(act, true);
             }else{
                 SetblocksAction set = new SetblocksAction(null);

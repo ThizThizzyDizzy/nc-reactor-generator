@@ -16,8 +16,10 @@ import net.ncplanner.plannerator.multiblock.editor.decal.NeutronSourceDecal;
 import net.ncplanner.plannerator.multiblock.editor.decal.NeutronSourceLineDecal;
 import net.ncplanner.plannerator.multiblock.editor.decal.NeutronSourceTargetDecal;
 import net.ncplanner.plannerator.multiblock.generator.lite.LiteMultiblock;
+import net.ncplanner.plannerator.multiblock.generator.lite.overhaulCondenser.LiteOverhaulCondenser;
 import net.ncplanner.plannerator.multiblock.generator.lite.overhaulSFR.LiteOverhaulSFR;
 import net.ncplanner.plannerator.multiblock.generator.lite.overhaulDistiller.LiteOverhaulDistiller;
+import net.ncplanner.plannerator.multiblock.overhaul.condenser.OverhaulCondenser;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.OverhaulPBR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
@@ -461,6 +463,8 @@ public class OverhaulModule extends Module<Object>{
             }
         }
     }.addMode("Initial", "Shows the first flux propogation, before inactive cells are excluded").addMode("Final", "Shows the final flux propogation, after inactive cells are excluded and calculation is complete").addMode("Shutdown", "Shows the flux propogation after all neutron shields are closed");
+    private final java.util.List<net.ncplanner.plannerator.multiblock.overhaul.condenser.CondenserOverlay> condenserOverlays = java.util.Arrays.stream(net.ncplanner.plannerator.multiblock.overhaul.condenser.CondenserOverlay.Kind.values())
+            .map(net.ncplanner.plannerator.multiblock.overhaul.condenser.CondenserOverlay::new).collect(java.util.stream.Collectors.toList());
     private final EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block> pbrActiveModeratorOverlay = new EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block>("Active Moderators", "Highlights active moderators with a green outline", true){
         @Override
         public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block block, Multiblock multiblock){
@@ -669,6 +673,9 @@ public class OverhaulModule extends Module<Object>{
             overlays.add(pbrFluxOverlay);
         }
         if(multiblock instanceof OverhaulTurbine)overlays.add(validCoilOverlay);
+        if(multiblock instanceof OverhaulCondenser){
+            for(var overlay : condenserOverlays)overlays.add(overlay);
+        }
         if(multiblock instanceof OverhaulHeatExchanger){
             for(var overlay:hxOverlays)overlays.add(overlay);
         }
@@ -677,6 +684,9 @@ public class OverhaulModule extends Module<Object>{
             .map(net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerOverlay::new).collect(java.util.stream.Collectors.toList());
     @Override
     public void getGenerators(LiteMultiblock multiblock, ArrayList<Supplier<InputStream>> generators){
+        if(multiblock instanceof LiteOverhaulCondenser){
+            generators.add(() -> Core.getInputStream("configurations/generators/overhaul_condenser/cooling.ncpf.json"));
+        }
         if(multiblock instanceof net.ncplanner.plannerator.multiblock.generator.lite.overhaulElectrolyzer.LiteOverhaulElectrolyzer){
             generators.add(()-> Core.getInputStream("configurations/generators/overhaul_electrolyzer/speed.ncpf.json"));
             generators.add(()-> Core.getInputStream("configurations/generators/overhaul_electrolyzer/efficiency.ncpf.json"));
