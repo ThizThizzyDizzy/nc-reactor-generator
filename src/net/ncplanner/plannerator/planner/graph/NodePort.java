@@ -5,6 +5,7 @@ import net.ncplanner.plannerator.ncpf.NCPFElement;
 import net.ncplanner.plannerator.ncpf.NCPFElementStack;
 import net.ncplanner.plannerator.ncpf.configuration.NCPFConfiguration;
 import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
+import net.ncplanner.plannerator.ncpf.element.NCPFLegacyItemElement;
 import net.ncplanner.plannerator.ncpf.element.NCPFListElement;
 import net.ncplanner.plannerator.ncpf.element.NCPFOredictElement;
 import net.ncplanner.plannerator.ncpf.element.NCPFRecipeElement;
@@ -109,6 +110,10 @@ public class NodePort{
         }
         if(a instanceof NCPFOredictElement&&matchesOredictTag(((NCPFOredictElement)a).oredict, b))return true;
         if(b instanceof NCPFOredictElement&&matchesOredictTag(((NCPFOredictElement)b).oredict, a))return true;
+        if(a instanceof NCPFLegacyItemElement first&&b instanceof NCPFLegacyItemElement second
+                &&first.metadata!=null&&second.metadata!=null
+                &&first.metadata!=32767&&second.metadata!=32767
+                &&!first.metadata.equals(second.metadata))return false;
         String na = a.getName();
         String nb = b.getName();
         return na!=null&&nb!=null&&na.equalsIgnoreCase(nb);

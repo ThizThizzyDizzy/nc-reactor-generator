@@ -114,6 +114,7 @@ public class Block extends AbstractBlock{
     public AbstractBlock copy(){
         Block copy = new Block(getConfiguration(), pos, template);
         copy.valid = valid;
+        copyMultipartTo(copy);
         return copy;
     }
     @Override

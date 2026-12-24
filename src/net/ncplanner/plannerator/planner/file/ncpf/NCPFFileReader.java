@@ -392,6 +392,15 @@ public class NCPFFileReader{
                 }
             }
 
+            // Imported presentation modules must reach the typed fields before copying the
+            // configuration; otherwise serialization overwrites them with the old nulls.
+            for(NCPFConfiguration config : project.configuration.configurations.values()){
+                config.refreshModuleReferences();
+                for(List<NCPFElement> elements : config.getAllElementsISaidAllElements()){
+                    for(NCPFElement element : elements)element.refreshModuleReferences();
+                }
+            }
+            project.conglomerate();
             project.modules.removeModule(generatedModule);
         });
         return project;

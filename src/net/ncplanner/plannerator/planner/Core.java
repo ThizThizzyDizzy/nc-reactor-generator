@@ -143,7 +143,24 @@ public class Core{
     public static boolean dssl = false;
     public static boolean rememberConfig;
     public static boolean mainMenu3dView = true;
+    public static double guiScale = 0; // 0 = Auto
     public static String lastLoadedConfig = null;
+    public static double getAutoGuiScale(){
+        double baseWidth = DizzyEngine.screenSize.x/Math.max(1e-6, MenuCalibrateCursor.xGUIScale);
+        double baseHeight = DizzyEngine.screenSize.y/Math.max(1e-6, MenuCalibrateCursor.yGUIScale);
+        int scale = (int)Math.floor(Math.min(baseWidth/1600.0, baseHeight/900.0));
+        return Math.max(1, scale);
+    }
+    public static double getEffectiveGuiScale(){
+        double scale = guiScale<=0?getAutoGuiScale():guiScale;
+        double baseWidth = DizzyEngine.screenSize.x/Math.max(1e-6, MenuCalibrateCursor.xGUIScale);
+        double baseHeight = DizzyEngine.screenSize.y/Math.max(1e-6, MenuCalibrateCursor.yGUIScale);
+        if(baseWidth>0&&baseHeight>0){
+            double maxScale = Math.max(0.5, Math.min(baseWidth/400.0, baseHeight/240.0));
+            scale = Math.min(scale, maxScale);
+        }
+        return Math.max(0.25, scale);
+    }
     public static void addModule(Module m){
         modules.add(m);
     }
@@ -260,6 +277,7 @@ public class Core{
         settings.set("dssl", dssl);
         settings.set("rememberConfig", rememberConfig);
         settings.set("mainMenu3dView", mainMenu3dView);
+        settings.set("guiScale", guiScale);
         if(lastLoadedConfig!=null)
             settings.set("lastLoadedConfig", lastLoadedConfig);
         Config cursor = Config.newConfig();
@@ -724,13 +742,28 @@ public class Core{
     }
     public static void setConfigurationAndConvertMultiblocks(Configuration configuration){
         ArrayList<MultiblockDesign> designs = new ArrayList<>();
-        for(Multiblock multi : multiblocks)designs.add(multi.toDesign());
+        ArrayList<String> designNames = new ArrayList<>();
+        for(Multiblock multi : multiblocks){
+            designs.add(multi.toDesign());
+            designNames.add(multi.getName()!=null&&!multi.getName().isEmpty()?multi.getName():multi.getDefinitionName());
+        }
         setConfiguration(configuration);
         multiblocks.clear();
-        for(MultiblockDesign design : designs){
-            design.file = project;
-            design.convertElements();
-            multiblocks.add(design.toMultiblock());
+        ArrayList<String> failures = new ArrayList<>();
+        Throwable firstError = null;
+        for(int i = 0; i<designs.size(); i++){
+            MultiblockDesign design = designs.get(i);
+            try{
+                design.file = project;
+                design.convertElements();
+                multiblocks.add(design.toMultiblock());
+            }catch(Exception ex){
+                if(firstError==null)firstError = ex;
+                failures.add(designNames.get(i)+": "+ex.getMessage());
+            }
+        }
+        if(!failures.isEmpty()){
+            warning("Some multiblocks could not be converted to "+configuration.getName()+" and were skipped:\n- "+String.join("\n- ", failures), firstError);
         }
     }
     public static int getThemeIndex(VRMenuComponent comp){
