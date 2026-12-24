@@ -2,6 +2,7 @@ package net.ncplanner.plannerator.planner.graph;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Color;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,9 +62,16 @@ public interface MultiblockIOAdapter<T extends Multiblock>{
             node.overallStatus = NodePort.Status.UNLINKED;
         }
     };
+    private static Collection<NCPFConfiguration> graphConfigurations(NCPFConfigurationContainer container){
+        // Underhaul reuses Overhaul's item IDs with different metadata assignments.
+        Collection<NCPFConfiguration> configs = container.configurations.values();
+        if(!container.configurations.containsKey("nuclearcraft:underhaul_sfr")
+                ||configs.stream().noneMatch(cfg -> cfg.name.startsWith("nuclearcraft:overhaul_")))return configs;
+        return configs.stream().filter(cfg -> !cfg.name.equals("nuclearcraft:underhaul_sfr")).toList();
+    }
     static Image findElementTexture(NCPFConfigurationContainer container, NCPFElementDefinition def, Image fallback){
         if(container!=null&&def!=null){
-            for(NCPFConfiguration cfg : container.configurations.values()){
+            for(NCPFConfiguration cfg : graphConfigurations(container)){
                 NCPFElement elem = cfg.tryFindElementDetails(def);
                 if(elem!=null&&elem.getTexture()!=null)return elem.getTexture();
             }
@@ -72,7 +80,7 @@ public interface MultiblockIOAdapter<T extends Multiblock>{
     }
     static String findElementDisplayName(NCPFConfigurationContainer container, NCPFElementDefinition def){
         if(container!=null&&def!=null){
-            for(NCPFConfiguration cfg : container.configurations.values()){
+            for(NCPFConfiguration cfg : graphConfigurations(container)){
                 NCPFElement elem = cfg.tryFindElementDetails(def);
                 if(elem!=null){
                     DisplayNameModule dnMod = elem.getModule(DisplayNameModule::new);

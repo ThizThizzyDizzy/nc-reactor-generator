@@ -85,18 +85,29 @@ public class NCPFMachineRecipesModule extends NCPFModule{
     }
     public static class MachineEntry extends DefinedNCPFModularObject{
         public ArrayList<NCPFElement> recipes = new ArrayList<>();
+        public ArrayList<NCPFElement> removedRecipes = new ArrayList<>();
         @Override
         public void convertFromObject(NCPFObject ncpf){
             super.convertFromObject(ncpf);
             recipes = ncpf.getDefinedNCPFListOrEmpty("recipes", NCPFElement::new);
+            removedRecipes = ncpf.getDefinedNCPFListOrEmpty("removed_recipes", NCPFElement::new);
         }
         @Override
         public void convertToObject(NCPFObject ncpf){
             super.convertToObject(ncpf);
             ncpf.setDefinedNCPFList("recipes", recipes);
+            if(!removedRecipes.isEmpty())ncpf.setDefinedNCPFList("removed_recipes", removedRecipes);
         }
         public void conglomerateMachine(MachineEntry addon){
             modules.conglomerate(addon.modules);
+            for(NCPFElement removed : addon.removedRecipes){
+                for(var iterator = recipes.iterator(); iterator.hasNext();){
+                    if(iterator.next().definition.matches(removed.definition)){
+                        iterator.remove();
+                        break;
+                    }
+                }
+            }
             for(NCPFElement r : addon.recipes){
                 recipes.add(r.copyTo(NCPFElement::new));
             }
