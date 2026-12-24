@@ -1,16 +1,23 @@
 package net.ncplanner.plannerator.planner.editor.tool;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
 import net.ncplanner.plannerator.multiblock.Axis;
 import net.ncplanner.plannerator.multiblock.BlockPos;
 import net.ncplanner.plannerator.multiblock.BoundingBox;
+import net.ncplanner.plannerator.multiblock.Direction;
 import net.ncplanner.plannerator.multiblock.editor.EditorSpace;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblocksAction;
+import net.ncplanner.plannerator.multiblock.editor.action.SetblocksStateAction;
+import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block;
+import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerEditorHelper;
+import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.OverhaulHeatExchanger;
 import net.ncplanner.plannerator.multiblock.symmetry.Symmetry;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.editor.Editor;
+import net.ncplanner.plannerator.planner.gui.menu.component.editor.MenuComponentEditorGrid;
 public class LineTool extends EditorTool{
     public LineTool(Editor editor, int id){
         super(editor, id);
@@ -19,6 +26,8 @@ public class LineTool extends EditorTool{
     private BlockPos rightDragStart;
     private BlockPos leftDragEnd;
     private BlockPos rightDragEnd;
+    private Direction leftBaffleFace;
+    private Direction rightBaffleFace;
     @Override
     public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, int themeIndex){
         renderer.setColor(Core.theme.getEditorToolTextColor(themeIndex));
@@ -26,6 +35,27 @@ public class LineTool extends EditorTool{
     }
     @Override
     public void drawGhosts(PlanneratorRenderer renderer, EditorSpace editorSpace, int x1, int y1, int x2, int y2, int blocksWide, int blocksHigh, Axis axis, int layer, float x, float y, float width, float height, int blockSize, Image texture){
+        if(HeatExchangerEditorHelper.isTubeSelected(editor, id)){
+            OverhaulHeatExchanger hx = (OverhaulHeatExchanger)editor.getMultiblock();
+            if(leftDragEnd!=null&&leftDragStart!=null){
+                HeatExchangerEditorHelper.drawTubeStrokeGhosts(renderer, hx, (Block)editor.getSelectedBlock(id), HeatExchangerEditorHelper.orthogonalLine(leftDragStart, leftDragEnd), editor.getSymmetry(), editor, id, x1, y1, x2, y2, axis, layer, x, y, blockSize);
+            }
+            return;
+        }
+        if(HeatExchangerEditorHelper.isBaffleSelected(editor, id)){
+            OverhaulHeatExchanger hx = (OverhaulHeatExchanger)editor.getMultiblock();
+            if(leftDragEnd!=null&&leftDragStart!=null){
+                ArrayList<BlockPos> line = new ArrayList<>();
+                raytrace(leftDragStart, leftDragEnd, line::add);
+                HeatExchangerEditorHelper.drawBaffleGhosts(renderer, hx, (Block)editor.getSelectedBlock(id), line, leftBaffleFace, false, editor.getSymmetry(), editor, id, x1, y1, x2, y2, axis, layer, x, y, blockSize);
+            }
+            if(rightDragEnd!=null&&rightDragStart!=null){
+                ArrayList<BlockPos> line = new ArrayList<>();
+                raytrace(rightDragStart, rightDragEnd, line::add);
+                HeatExchangerEditorHelper.drawBaffleGhosts(renderer, hx, (Block)editor.getSelectedBlock(id), line, rightBaffleFace, true, editor.getSymmetry(), editor, id, x1, y1, x2, y2, axis, layer, x, y, blockSize);
+            }
+            return;
+        }
         BoundingBox bbox = editor.getMultiblock().getBoundingBox();
         renderer.setWhite(.5f);
         if(leftDragEnd!=null&&leftDragStart!=null)raytrace(leftDragStart, leftDragEnd, (pos) -> {
@@ -72,29 +102,68 @@ public class LineTool extends EditorTool{
     }
     @Override
     public void mouseReset(EditorSpace editorSpace, int button){
-        if(button==0)leftDragStart = leftDragEnd = null;
-        if(button==1)rightDragStart = rightDragEnd = null;
+        if(button==0){leftDragStart = leftDragEnd = null; leftBaffleFace = null;}
+        if(button==1){rightDragStart = rightDragEnd = null; rightBaffleFace = null;}
     }
     @Override
     public void mousePressed(Object obj, EditorSpace editorSpace, BlockPos pos, int button){
-        if(button==0)leftDragStart = leftDragEnd = pos;
-        if(button==1)rightDragStart = rightDragEnd = pos;
+        if(button==0){
+            leftDragStart = leftDragEnd = pos;
+            if(HeatExchangerEditorHelper.isBaffleSelected(editor, id))leftBaffleFace = targetFaceFrom(obj);
+        }
+        if(button==1){
+            rightDragStart = rightDragEnd = pos;
+            if(HeatExchangerEditorHelper.isBaffleSelected(editor, id))rightBaffleFace = targetFaceFrom(obj);
+        }
+    }
+    private Direction targetFaceFrom(Object obj){
+        if(obj instanceof MenuComponentEditorGrid)return ((MenuComponentEditorGrid)obj).getTargetBaffleFace();
+        return Core.isShiftPressed()?Direction.NY:Direction.PY;
     }
     @Override
     public void mouseReleased(Object obj, EditorSpace editorSpace, BlockPos pos, int button){
         if(button==0&&leftDragStart!=null){
-            SetblocksAction set = new SetblocksAction(editor.getSelectedBlock(id));
-            raytrace(leftDragStart, pos, (p) -> {
-                if(editorSpace.isSpaceValid(set.block, p))set.add(p);
-            });
-            set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
-            if(!set.isEmpty())editor.setblocks(id, set);
+            if(HeatExchangerEditorHelper.isTubeSelected(editor, id)){
+                OverhaulHeatExchanger hx = (OverhaulHeatExchanger)editor.getMultiblock();
+                List<BlockPos> line = HeatExchangerEditorHelper.orthogonalLine(leftDragStart, pos);
+                SetblocksStateAction act = HeatExchangerEditorHelper.buildTubeStrokeAction(hx, (Block)editor.getSelectedBlock(id), line, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else if(HeatExchangerEditorHelper.isBaffleSelected(editor, id)){
+                OverhaulHeatExchanger hx = (OverhaulHeatExchanger)editor.getMultiblock();
+                ArrayList<BlockPos> line = new ArrayList<>();
+                raytrace(leftDragStart, pos, line::add);
+                Direction face = leftBaffleFace!=null?leftBaffleFace:targetFaceFrom(obj);
+                SetblocksStateAction act = HeatExchangerEditorHelper.buildBafflePaintAction(hx, (Block)editor.getSelectedBlock(id), line, face, false, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else{
+                SetblocksAction set = new SetblocksAction(editor.getSelectedBlock(id));
+                raytrace(leftDragStart, pos, (p) -> {
+                    if(editorSpace.isSpaceValid(set.block, p))set.add(p);
+                });
+                set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
+                if(!set.isEmpty())editor.setblocks(id, set);
+            }
         }
         if(button==1&&rightDragStart!=null){
-            SetblocksAction set = new SetblocksAction(null);
-            raytrace(rightDragStart, pos, set::add);
-            set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
-            if(!set.isEmpty())editor.setblocks(id, set);
+            if(HeatExchangerEditorHelper.isBaffleSelected(editor, id)){
+                OverhaulHeatExchanger hx = (OverhaulHeatExchanger)editor.getMultiblock();
+                ArrayList<BlockPos> line = new ArrayList<>();
+                raytrace(rightDragStart, pos, line::add);
+                Direction face = rightBaffleFace!=null?rightBaffleFace:targetFaceFrom(obj);
+                SetblocksStateAction act = HeatExchangerEditorHelper.buildBafflePaintAction(hx, (Block)editor.getSelectedBlock(id), line, face, true, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else if(editor.getMultiblock() instanceof OverhaulHeatExchanger){
+                OverhaulHeatExchanger hx = (OverhaulHeatExchanger)editor.getMultiblock();
+                ArrayList<BlockPos> cells = new ArrayList<>();
+                raytrace(rightDragStart, pos, cells::add);
+                SetblocksStateAction act = HeatExchangerEditorHelper.buildTubeEraseAction(hx, cells, editor.getSymmetry(), editor, id);
+                if(!act.isEmpty())editor.action(act, true);
+            }else{
+                SetblocksAction set = new SetblocksAction(null);
+                raytrace(rightDragStart, pos, set::add);
+                set.symmetrize(editor.getMultiblock(), editor.getSymmetry());
+                if(!set.isEmpty())editor.setblocks(id, set);
+            }
         }
         mouseReset(editorSpace, button);
     }

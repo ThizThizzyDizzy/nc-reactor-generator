@@ -1091,6 +1091,50 @@
                             ]
                         }
                     }
+                },
+                "nuclearcraft:overhaul_heat_exchanger": {
+                    "blocks": [
+                        {
+                            "name": "nuclearcraft:heat_exchanger_inlet",
+                            "type": "legacy_block",
+                            "modules": {
+                                "ncpf:block_recipes": {
+                                    "recipes": [
+                                        {
+                                            "type": "legacy_recipe",
+                                            "modules": {
+                                                "nuclearcraft:overhaul_heat_exchanger:recipe_stats": {
+                                                    "heat_difference": 128,
+                                                    "input_temperature": 700,
+                                                    "output_temperature": 700,
+                                                    "heating": false,
+                                                    "preferred_flow_direction": 0,
+                                                    "flow_direction_bonus": 0
+                                                },
+                                                "plannerator:display_name": {
+                                                    "display_name": "Exhaust Mercury -> Hot Mercury"
+                                                }
+                                            },
+                                            "inputs": [
+                                                {
+                                                    "type": "legacy_fluid",
+                                                    "name": "exhaust_mercury",
+                                                    "amount": 6
+                                                }
+                                            ],
+                                            "outputs": [
+                                                {
+                                                    "type": "legacy_fluid",
+                                                    "name": "hot_mercury",
+                                                    "amount": 1
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    ]
                 }
             },
             "modules": {
