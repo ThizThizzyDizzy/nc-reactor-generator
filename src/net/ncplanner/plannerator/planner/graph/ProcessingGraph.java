@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.multiblock.overhaul.turbine.OverhaulTurbine;
+import net.ncplanner.plannerator.ncpf.NCPFElement;
 public class ProcessingGraph{
     public final List<GraphNode> nodes = new ArrayList<>();
     public final List<GraphLink> links = new ArrayList<>();
@@ -35,6 +36,20 @@ public class ProcessingGraph{
         node.refreshPorts();
         node.updateLayoutSize();
         // Place neatly to the right of existing nodes on the grid
+        float maxX = GraphNode.GRID_SIZE*2;
+        for(GraphNode n : nodes){
+            maxX = Math.max(maxX, n.x+n.width+GraphNode.GRID_SIZE*4);
+        }
+        node.x = GraphNode.snapToGrid(maxX);
+        node.y = GraphNode.GRID_SIZE*3;
+        nodes.add(node);
+        evaluate();
+        return node;
+    }
+    public MachineGraphNode addMachine(String machineId, int recipeIndex, NCPFElement recipe){
+        MachineGraphNode node = new MachineGraphNode(machineId, recipeIndex, recipe);
+        node.refreshPorts();
+        node.updateLayoutSize();
         float maxX = GraphNode.GRID_SIZE*2;
         for(GraphNode n : nodes){
             maxX = Math.max(maxX, n.x+n.width+GraphNode.GRID_SIZE*4);

@@ -3,7 +3,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import net.ncplanner.plannerator.ncpf.NCPFConfigurationContainer;
+import net.ncplanner.plannerator.ncpf.NCPFModuleContainer;
 import net.ncplanner.plannerator.ncpf.configuration.NCPFConfiguration;
+import net.ncplanner.plannerator.ncpf.module.NCPFModule;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.configuration.ConfigurationManager;
 import net.ncplanner.plannerator.planner.file.FileReader;
@@ -41,6 +43,7 @@ public class Configuration{
     public Configuration(Project project, String path){
         project = project.copyTo(Project::new);
         this.configuration = project.configuration;
+        this.modules = project.modules;
         this.addons = project.addons;
         this.path = path;
         setReferences();
@@ -49,15 +52,24 @@ public class Configuration{
         this(project, null);
     }
     public NCPFConfigurationContainer configuration;
+    public NCPFModuleContainer modules = new NCPFModuleContainer();
     public List<Addon> addons = new ArrayList<>();
     public String path;
     public ArrayList<String> alternatives = new ArrayList<>();
     public Project toProject(){
         Project project = new Project();
         project.configuration = configuration;
+        project.modules = modules;
         project.addons = addons;
         project.conglomerate();
         return project;
+    }
+    public void imposeModules(Project project){
+        NCPFModule meta = project.modules.modules.get("plannerator:metadata");
+        NCPFModule graphMod = project.modules.modules.get("plannerator:processing_graph");
+        project.modules = modules.copyTo(NCPFModuleContainer::new);
+        if(meta!=null)project.modules.setModule(meta);
+        if(graphMod!=null)project.modules.setModule(graphMod);
     }
     public String getName(){
         for(String key : NCPFConfigurationContainer.configOrder){

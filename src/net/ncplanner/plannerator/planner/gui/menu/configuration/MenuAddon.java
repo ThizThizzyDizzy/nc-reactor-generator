@@ -3,6 +3,7 @@ import java.util.function.Supplier;
 import net.ncplanner.plannerator.ncpf.NCPFConfigurationContainer;
 import net.ncplanner.plannerator.ncpf.configuration.NCPFConfiguration;
 import net.ncplanner.plannerator.ncpf.io.NCPFObject;
+import net.ncplanner.plannerator.ncpf.module.NCPFMachineRecipesModule;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.gui.Menu;
 import net.ncplanner.plannerator.planner.gui.menu.component.Button;
@@ -80,6 +81,20 @@ public class MenuAddon extends ConfigurationMenu{
                 if(!NCPFConfigurationContainer.configOrder.contains(key)){
                     add(new Label(0, 0, 0, 48, configuration.configurations.get(key).getName()+" ("+key+")", true));
                 }
+            }
+            {
+                NCPFMachineRecipesModule mr = addon.modules.getModule(NCPFMachineRecipesModule::new);
+                int machineCount = mr!=null?mr.machines.size():0;
+                int recipeCount = 0;
+                if(mr!=null){
+                    for(NCPFMachineRecipesModule.MachineEntry m : mr.machines.values())recipeCount += m.recipes.size();
+                }
+                SplitLayout split = add(new SplitLayout(SplitLayout.X_AXIS, 0.7f));
+                split.height = 48;
+                split.add(new Label("Machine Recipes ("+machineCount+" machines, "+recipeCount+" recipes)", true));
+                split.add(new Button("Edit", true).addAction(() -> {
+                    gui.open(new MenuMachineRecipesConfiguration(this, cnfg, addon.modules, addon.getName()+" - Machine Recipes"));
+                }));
             }
         });
     }

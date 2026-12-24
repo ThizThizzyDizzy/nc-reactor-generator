@@ -736,18 +736,34 @@ public class Core{
         configuration = new Configuration(configuration.toProject(), configuration.path);
         project.configuration = configuration.configuration;
         project.addons = configuration.addons;
+        configuration.imposeModules(project);
         project.conglomerate();
         lastLoadedConfig = configuration.path;
     }
     public static void setConfigurationAndConvertMultiblocks(Configuration configuration){
         ArrayList<MultiblockDesign> designs = new ArrayList<>();
-        for(Multiblock multi : multiblocks)designs.add(multi.toDesign());
+        ArrayList<String> designNames = new ArrayList<>();
+        for(Multiblock multi : multiblocks){
+            designs.add(multi.toDesign());
+            designNames.add(multi.getName()!=null&&!multi.getName().isEmpty()?multi.getName():multi.getDefinitionName());
+        }
         setConfiguration(configuration);
         multiblocks.clear();
-        for(MultiblockDesign design : designs){
-            design.file = project;
-            design.convertElements();
-            multiblocks.add(design.toMultiblock());
+        ArrayList<String> failures = new ArrayList<>();
+        Throwable firstError = null;
+        for(int i = 0; i<designs.size(); i++){
+            MultiblockDesign design = designs.get(i);
+            try{
+                design.file = project;
+                design.convertElements();
+                multiblocks.add(design.toMultiblock());
+            }catch(Exception ex){
+                if(firstError==null)firstError = ex;
+                failures.add(designNames.get(i)+": "+ex.getMessage());
+            }
+        }
+        if(!failures.isEmpty()){
+            warning("Some multiblocks could not be converted to "+configuration.getName()+" and were skipped:\n- "+String.join("\n- ", failures), firstError);
         }
     }
     public static int getThemeIndex(VRMenuComponent comp){
