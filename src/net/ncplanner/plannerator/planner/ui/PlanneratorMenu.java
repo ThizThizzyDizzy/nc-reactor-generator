@@ -47,8 +47,9 @@ public class PlanneratorMenu extends Menu{
     public void onCharMods(int id,int codepoint,int mods){content.onCharTypedWithModifiers((char)codepoint,mods);}
     @Override
     public void onCursorPos(int id,double x,double y){
-        x=x*MenuCalibrateCursor.xMult/MenuCalibrateCursor.xGUIScale+MenuCalibrateCursor.xOff;
-        y=y*MenuCalibrateCursor.yMult/MenuCalibrateCursor.yGUIScale+MenuCalibrateCursor.yOff;
+        double scale=Core.getEffectiveGuiScale();
+        x=(x*MenuCalibrateCursor.xMult/MenuCalibrateCursor.xGUIScale+MenuCalibrateCursor.xOff)/scale;
+        y=(y*MenuCalibrateCursor.yMult/MenuCalibrateCursor.yGUIScale+MenuCalibrateCursor.yOff)/scale;
         content.gui.mouseX=x;content.gui.mouseY=y;
         content.onCursorMoved(x,y);
     }
