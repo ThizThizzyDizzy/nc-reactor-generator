@@ -156,7 +156,7 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
                 replacement = window==null?casing:window;
             }else{
                 replacement = electrode.template.cathode!=null?cathodeTerminal:anodeTerminal;
-                if(replacement==null||!canReplaceWithTerminal(getBlock(bottom))||!canReplaceWithTerminal(getBlock(top)))continue;
+                if(replacement==null)continue;
             }
             for(BlockPos pos : new BlockPos[]{bottom, top}){
                 Block old = getBlock(pos);
@@ -166,9 +166,6 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
                 setBlockExact(pos, replacement==null?null:new Block(getConfiguration(), pos, replacement));
             }
         }
-    }
-    private static boolean canReplaceWithTerminal(Block block){
-        return block==null||isPlainCasing(block.template)||isTerminal(block);
     }
     @Override
     public void getEditorSpaces(ArrayList<EditorSpace<Block>> editorSpaces){
