@@ -24,6 +24,7 @@ public class UnderhaulSFRDesign extends MultiblockDesign<NCPFUnderhaulSFRDesign,
     public Fuel fuel;
     public BlockElement[][][] design;
     public ActiveCoolerRecipe[][][] recipes;
+    public int[][][][] multipart;
     public UnderhaulSFRDesign(NCPFFile file){
         super(file);
         definition = new NCPFUnderhaulSFRDesign(file);
@@ -32,6 +33,7 @@ public class UnderhaulSFRDesign extends MultiblockDesign<NCPFUnderhaulSFRDesign,
         this(file);
         design = new BlockElement[x+2][y+2][z+2];
         recipes = new ActiveCoolerRecipe[x+2][y+2][z+2];
+        multipart = new int[x+2][y+2][z+2][];
     }
     @Override
     public void convertFromObject(NCPFObject ncpf){
@@ -39,12 +41,14 @@ public class UnderhaulSFRDesign extends MultiblockDesign<NCPFUnderhaulSFRDesign,
         fuel = copy(definition.fuel, Fuel::new);
         match3DArray(definition.design, design = new BlockElement[definition.design.length][definition.design[0].length][definition.design[0][0].length], file.getConfiguration(UnderhaulSFRConfiguration::new).blocks);
         match3DArrayConditional(definition.blockRecipes, recipes = new ActiveCoolerRecipe[definition.design.length][definition.design[0].length][definition.design[0][0].length], design, (BlockElement cooler) -> matchElement(cooler).activeCoolerRecipes, (BlockElement cooler) -> matchModule(cooler, ActiveCoolerModule::new));
+        multipart = cloneMultipart(definition.multipart, design.length, design[0].length, design[0][0].length);
     }
     @Override
     public void convertToObject(NCPFObject ncpf){
         definition.fuel = fuel;
         definition.design = design;
         definition.blockRecipes = combine3DArraysInto(definition.blockRecipes = new NCPFElement[design.length][design[0].length][design[0][0].length], recipes);
+        definition.multipart = multipart;
         super.convertToObject(ncpf);
     }
     public BlockElement matchElement(BlockElement block){
@@ -65,6 +69,7 @@ public class UnderhaulSFRDesign extends MultiblockDesign<NCPFUnderhaulSFRDesign,
                     if(design[x][y][z]==null)continue;
                     Block block = new Block(file.conglomeration, new BlockPos(x, y, z), design[x][y][z]);
                     block.recipe = recipes[x][y][z];
+                    applyMultipart(block, multipart, x, y, z);
                     sfr.setBlock(new BlockPos(x, y, z), block);
                 }
             }
@@ -74,9 +79,11 @@ public class UnderhaulSFRDesign extends MultiblockDesign<NCPFUnderhaulSFRDesign,
     @Override
     public void convertElements(){
         UnderhaulSFRConfiguration config = file.getConfiguration(UnderhaulSFRConfiguration::new);
+        net.ncplanner.plannerator.ncpf.module.NCPFMultipartModule[][][] oldDefs = snapshotMultipartDefs(design);
         convertElements(design, config);
         convertRecipes(design, recipes, (b) -> b.activeCoolerRecipes, config);
         fuel = convertElement(fuel, config);
+        remapMultipart(multipart, oldDefs, design);
     }
     @Override
     public Set<NCPFElementDefinition> getElements(){

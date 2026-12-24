@@ -1,13 +1,11 @@
 package net.ncplanner.plannerator.multiblock.generator.lite.overhaulDistiller;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
 import java.util.Arrays;
-import java.util.ArrayList;
 import java.util.Set;
 import net.ncplanner.plannerator.multiblock.generator.lite.CompiledConfiguration;
 import net.ncplanner.plannerator.ncpf.NCPFElementStack;
 import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
 import net.ncplanner.plannerator.ncpf.element.NCPFLegacyFluidElement;
-import net.ncplanner.plannerator.ncpf.element.NCPFLegacyRecipeElement;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulDistillerConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.overhaulDistiller.BlockElement;
 import net.ncplanner.plannerator.planner.ncpf.configuration.overhaulDistiller.DistillerRecipe;
@@ -20,31 +18,9 @@ public class CompiledOverhaulDistillerConfiguration implements CompiledConfigura
     public boolean[] blockCasing, blockEdge, blockController, blockInputPort, blockOutputPort;
     public boolean[] blockTray, blockSieve, blockReflux, blockReboiling, blockDistributor, blockPlainCasing;
     public double[] blockEfficiency, recipeTime, recipePower, recipeGasFraction, recipeLiquidFraction;
+    public long[] recipeFluidInputAmount;
     public boolean[] recipeHasStats;
     public int[] recipeTrays, recipeInputPorts, recipeOutputPorts;
-    public static boolean matchesRecipe(NCPFElementDefinition a, NCPFElementDefinition b){
-        if(a==b)return true;
-        // Legacy recipe definitions contain stacks, which the generic settings matcher does not compare.
-        if(a instanceof NCPFLegacyRecipeElement&&b instanceof NCPFLegacyRecipeElement){
-            NCPFLegacyRecipeElement first = (NCPFLegacyRecipeElement)a, second = (NCPFLegacyRecipeElement)b;
-            return matchesStacks(first.inputs, second.inputs)&&matchesStacks(first.outputs, second.outputs);
-        }
-        return a!=null&&b!=null&&a.matches(b);
-    }
-    private static boolean matchesStacks(Set<NCPFElementStack> a, Set<NCPFElementStack> b){
-        if(a.size()!=b.size())return false;
-        ArrayList<NCPFElementStack> remaining = new ArrayList<>(b);
-        for(NCPFElementStack stack : a){
-            int match = -1;
-            for(int i = 0; i<remaining.size(); i++){
-                NCPFElementStack other = remaining.get(i);
-                if(stack.amount==other.amount&&stack.definition.matches(other.definition)){match = i;break;}
-            }
-            if(match<0)return false;
-            remaining.remove(match);
-        }
-        return true;
-    }
     public static CompiledOverhaulDistillerConfiguration compile(OverhaulDistillerConfiguration config){
         CompiledOverhaulDistillerConfiguration c = new CompiledOverhaulDistillerConfiguration();
         OverhaulDistillerSettingsModule s = config.settings==null?new OverhaulDistillerSettingsModule():config.settings;
@@ -98,6 +74,7 @@ public class CompiledOverhaulDistillerConfiguration implements CompiledConfigura
         c.recipePower = new double[n];
         c.recipeGasFraction = new double[n];
         c.recipeLiquidFraction = new double[n];
+        c.recipeFluidInputAmount = new long[n];
         c.recipeHasStats = new boolean[n];
         c.recipeTrays = new int[n];
         c.recipeInputPorts = new int[n];
@@ -108,6 +85,7 @@ public class CompiledOverhaulDistillerConfiguration implements CompiledConfigura
             c.recipeDisplayName[i] = r.getDisplayName();
             c.recipeDisplayTexture[i] = r.getDisplayTexture();
             c.recipeHasStats[i] = r.stats!=null;
+            c.recipeFluidInputAmount[i] = r.getFluidInputAmount();
             if(r.stats!=null){
                 c.recipeTime[i] = r.stats.timeMult;
                 c.recipePower[i] = r.stats.powerMult;

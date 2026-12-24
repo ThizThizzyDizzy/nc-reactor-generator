@@ -2,6 +2,95 @@
     "addons": [
         {
             "configuration": {
+                "nuclearcraft:overhaul_distiller": {
+                    "blocks": [],
+                    "recipes": [
+                        {
+                            "type": "legacy_recipe",
+                            "inputs": [
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "salt_water",
+                                    "amount": 10000
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "sodium_chloride_solution",
+                                    "amount": 666
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "water",
+                                    "amount": 9000
+                                }
+                            ],
+                            "modules": {
+                                "plannerator:display_name": {
+                                    "display_name": "Salt Water Distillation"
+                                },
+                                "nuclearcraft:overhaul_distiller:recipe_stats": {
+                                    "time": 1.0,
+                                    "power": 1.0,
+                                    "sieve_trays": 1
+                                }
+                            }
+                        },
+                        {
+                            "type": "legacy_recipe",
+                            "inputs": [
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "liquid_air",
+                                    "amount": 1000
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "nitrogen",
+                                    "amount": 38400,
+                                    "gaseous": true
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "oxygen",
+                                    "amount": 12800,
+                                    "gaseous": true
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "argon",
+                                    "amount": 6400,
+                                    "gaseous": true
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "neon",
+                                    "amount": 5120,
+                                    "gaseous": true
+                                },
+                                {
+                                    "type": "legacy_fluid",
+                                    "name": "helium",
+                                    "amount": 1280,
+                                    "gaseous": true
+                                }
+                            ],
+                            "modules": {
+                                "plannerator:display_name": {
+                                    "display_name": "Liquid Air Distillation"
+                                },
+                                "nuclearcraft:overhaul_distiller:recipe_stats": {
+                                    "time": 1.0,
+                                    "power": 1.0,
+                                    "sieve_trays": 0
+                                }
+                            }
+                        }
+                    ]
+                },
                 "nuclearcraft:overhaul_turbine": {
                     "recipes": [
                         {
@@ -1002,6 +1091,50 @@
                             ]
                         }
                     }
+                },
+                "nuclearcraft:overhaul_heat_exchanger": {
+                    "blocks": [
+                        {
+                            "name": "nuclearcraft:heat_exchanger_inlet",
+                            "type": "legacy_block",
+                            "modules": {
+                                "ncpf:block_recipes": {
+                                    "recipes": [
+                                        {
+                                            "type": "legacy_recipe",
+                                            "modules": {
+                                                "nuclearcraft:overhaul_heat_exchanger:recipe_stats": {
+                                                    "heat_difference": 128,
+                                                    "input_temperature": 700,
+                                                    "output_temperature": 700,
+                                                    "heating": false,
+                                                    "preferred_flow_direction": 0,
+                                                    "flow_direction_bonus": 0
+                                                },
+                                                "plannerator:display_name": {
+                                                    "display_name": "Exhaust Mercury -> Hot Mercury"
+                                                }
+                                            },
+                                            "inputs": [
+                                                {
+                                                    "type": "legacy_fluid",
+                                                    "name": "exhaust_mercury",
+                                                    "amount": 6
+                                                }
+                                            ],
+                                            "outputs": [
+                                                {
+                                                    "type": "legacy_fluid",
+                                                    "name": "hot_mercury",
+                                                    "amount": 1
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    ]
                 }
             },
             "modules": {
