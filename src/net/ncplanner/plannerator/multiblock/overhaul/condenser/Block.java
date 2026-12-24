@@ -3,7 +3,6 @@ import com.thizthizzydizzy.dizzyengine.graphics.image.Color;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.WeakHashMap;
 import java.util.function.Function;
 import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import net.ncplanner.plannerator.multiblock.AbstractBlock;
@@ -90,6 +89,10 @@ public class Block extends AbstractBlock{
         return isTube();
     }
     @Override
+    public boolean isFullBlock(){
+        return !isTube();
+    }
+    @Override
     public AbstractBlock newInstance(BlockPos pos){
         Block b = new Block(getConfiguration(), pos, template);
         b.recipe = recipe;
@@ -158,9 +161,8 @@ public class Block extends AbstractBlock{
             }
             tip += "\nOpen Faces: "+(openFaces.length()==0?"None":openFaces.toString());
             if(hasFlow){
-                tip += "\nFlow: ("+MathUtil.round(flowX, 2)+", "+MathUtil.round(flowY, 2)+", "+MathUtil.round(flowZ, 2)+")";
+                tip += "\nTube Flow: ("+MathUtil.round(flowX, 2)+", "+MathUtil.round(flowY, 2)+", "+MathUtil.round(flowZ, 2)+")";
             }
-            tip += "\nShift+Click edge to toggle N/S/E/W\nShift+LClick/RClick center for Up/Down";
         }
         return tip;
     }
@@ -184,31 +186,6 @@ public class Block extends AbstractBlock{
     }
     public static final float TUBE_MIN = 2f/16f;
     public static final float TUBE_MAX = 14f/16f;
-    private static final WeakHashMap<Image, Image[]> TUBE_SUBIMAGE_CACHE = new WeakHashMap<>();
-    private static Image[] getTubeSubimages(Image tex){
-        if(tex==null)return null;
-        synchronized(TUBE_SUBIMAGE_CACHE){
-            Image[] cached = TUBE_SUBIMAGE_CACHE.get(tex);
-            if(cached!=null)return cached;
-            int w = tex.getWidth();
-            int h = tex.getHeight();
-            int x0 = Math.max(1, Math.round(w*TUBE_MIN));
-            int y0 = Math.max(1, Math.round(h*TUBE_MIN));
-            int x1 = Math.min(w-1, Math.round(w*TUBE_MAX));
-            int y1 = Math.min(h-1, Math.round(h*TUBE_MAX));
-            int cw = Math.max(1, x1-x0);
-            int ch = Math.max(1, y1-y0);
-            Image[] subs = new Image[]{
-                tex.getSubimage(x0, y0, cw, ch),        // 0: 12x12 center core
-                tex.getSubimage(x0, 0, cw, y0),         // 1: 12x2 north arm
-                tex.getSubimage(x0, y1, cw, h-y1),      // 2: 12x2 south arm
-                tex.getSubimage(0, y0, x0, ch),         // 3: 2x12 west arm
-                tex.getSubimage(x1, y0, w-x1, ch)       // 4: 2x12 east arm
-            };
-            TUBE_SUBIMAGE_CACHE.put(tex, subs);
-            return subs;
-        }
-    }
     @Override
     public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, ArrayList<EditorOverlay> overlays, float alpha, Multiblock multiblock){
         render(renderer, x, y, width, height, overlays, alpha, multiblock, Axis.Y);
@@ -219,65 +196,90 @@ public class Block extends AbstractBlock{
             super.render(renderer, x, y, width, height, overlays, alpha, multiblock);
             return;
         }
-        Axis ax = axis==null?Axis.Y:axis;
-        Axis xAxis = ax.get2DXAxis();
-        Axis yAxis = ax.get2DYAxis();
-        int idxRight = directionToIndex(Direction.get(xAxis.x, xAxis.y, xAxis.z));
-        int idxLeft = oppositeIndex(idxRight);
-        int idxDown = directionToIndex(Direction.get(yAxis.x, yAxis.y, yAxis.z));
-        int idxUp = oppositeIndex(idxDown);
-        int idxOut = directionToIndex(Direction.get(ax.x, ax.y, ax.z));
-        int idxIn = oppositeIndex(idxOut);
-
-        Image tex = getTexture();
-        float x0 = x+width*TUBE_MIN;
-        float y0 = y+height*TUBE_MIN;
-        float x1 = x+width*TUBE_MAX;
-        float y1 = y+height*TUBE_MAX;
-        if(tex==null){
-            renderer.setColor(new Color(255, 0, 255), alpha);
-            renderer.fillRect(x0, y0, x1, y1);
-        }else{
-            Image[] subs = getTubeSubimages(tex);
-            renderer.setWhite(alpha);
-            // 12x12 center core (1:1 pixel ratio, no squishing)
-            renderer.drawImage(subs[0], x0, y0, x1, y1);
-            // Open in-plane arms (2/16 x 12/16 each, exact 1:1 sub-rectangles)
-            if(isFaceOpen(idxUp))renderer.drawImage(subs[1], x0, y, x1, y0);
-            if(isFaceOpen(idxDown))renderer.drawImage(subs[2], x0, y1, x1, y+height);
-            if(isFaceOpen(idxLeft))renderer.drawImage(subs[3], x, y0, x0, y1);
-            if(isFaceOpen(idxRight))renderer.drawImage(subs[4], x1, y0, x+width, y1);
-        }
-        // Dangling face warning strips
-        Color dangCol = new Color(255, 64, 64);
-        float warn = Math.max(2f, width/16f);
-        if(danglingFace[idxUp]){renderer.setColor(dangCol, 0.9f*alpha);renderer.fillRect(x0, y, x1, y+warn);}
-        if(danglingFace[idxDown]){renderer.setColor(dangCol, 0.9f*alpha);renderer.fillRect(x0, y+height-warn, x1, y+height);}
-        if(danglingFace[idxLeft]){renderer.setColor(dangCol, 0.9f*alpha);renderer.fillRect(x, y0, x+warn, y1);}
-        if(danglingFace[idxRight]){renderer.setColor(dangCol, 0.9f*alpha);renderer.fillRect(x+width-warn, y0, x+width, y1);}
-        // Inset out-of-plane (+axis / -axis) connection markers inside the 12x12 core (never overlapping side edges)
-        if(isFaceOpen(idxOut)){
-            float ux0 = x+width*(4.5f/16f), uy0 = y+height*(4.5f/16f);
-            float ux1 = x+width*(7.5f/16f), uy1 = y+height*(7.5f/16f);
-            renderer.setColor(new Color(20, 28, 34), 0.75f*alpha);
-            renderer.fillRect(ux0, uy0, ux1, uy1);
-            renderer.setColor(danglingFace[idxOut]?dangCol:new Color(140, 235, 180), 0.95f*alpha);
-            float pad = Math.max(1f, width*0.03f);
-            renderer.fillRect(ux0+pad, uy0+pad, ux1-pad, uy1-pad);
-        }
-        if(isFaceOpen(idxIn)){
-            float dx0 = x+width*(8.5f/16f), dy0 = y+height*(8.5f/16f);
-            float dx1 = x+width*(11.5f/16f), dy1 = y+height*(11.5f/16f);
-            renderer.setColor(new Color(20, 28, 34), 0.75f*alpha);
-            renderer.fillRect(dx0, dy0, dx1, dy1);
-            renderer.setColor(danglingFace[idxIn]?dangCol:new Color(235, 195, 110), 0.95f*alpha);
-            float pad = Math.max(1f, width*0.03f);
-            renderer.fillRect(dx0+pad, dy0+pad, dx1-pad, dy1-pad);
-        }
+        renderTube2D(renderer, x, y, width, height, alpha, axis==null?Axis.Y:axis);
         if(overlays!=null){
             for(EditorOverlay overlay : overlays){
                 if(overlay.isActive())overlay.render(renderer, x, y, width, height, this, multiblock);
             }
+        }
+    }
+    private void renderTube2D(PlanneratorRenderer renderer, float x, float y, float width, float height, float alpha, Axis axis){
+        Axis xAxis = axis.get2DXAxis();
+        Axis yAxis = axis.get2DYAxis();
+        int idxRight = directionToIndex(Direction.get(xAxis.x, xAxis.y, xAxis.z));
+        int idxLeft = oppositeIndex(idxRight);
+        int idxDown = directionToIndex(Direction.get(yAxis.x, yAxis.y, yAxis.z));
+        int idxUp = oppositeIndex(idxDown);
+        int idxOut = directionToIndex(Direction.get(axis.x, axis.y, axis.z));
+        int idxIn = oppositeIndex(idxOut);
+
+        Image tex = getTexture();
+        // Exact NuclearCraft model proportions: center hub is 2/16..14/16 (0.125..0.875)
+        float c0 = TUBE_MIN, c1 = TUBE_MAX;
+
+        renderer.setWhite(alpha);
+        // 1. Draw tube center hub (2/16..14/16 at 1:1 UV scale so texels align seamlessly with open arms)
+        drawRectOrTex(renderer, tex, x+width*c0, y+height*c0, x+width*c1, y+height*c1, c0, c0, c1, c1);
+
+        // 2. Draw 2px-wide (7/16..9/16) connection bridge from the inner lattice (4/16 or 12/16) to the edge using 1:1 center texels
+        float br0 = 7f/16f, br1 = 9f/16f;
+        float lat0 = 4f/16f, lat1 = 12f/16f;
+        float uMid0 = 6f/16f, uMid1 = 10f/16f;
+        renderer.setWhite(alpha);
+        if(isFaceOpen(idxLeft)){
+            drawRectOrTex(renderer, tex, x, y+height*br0, x+width*lat0, y+height*br1, uMid0, br0, uMid1, br1);
+        }
+        if(isFaceOpen(idxRight)){
+            drawRectOrTex(renderer, tex, x+width*lat1, y+height*br0, x+width, y+height*br1, uMid0, br0, uMid1, br1);
+        }
+        if(isFaceOpen(idxUp)){
+            drawRectOrTex(renderer, tex, x+width*br0, y, x+width*br1, y+height*lat0, br0, uMid0, br1, uMid1);
+        }
+        if(isFaceOpen(idxDown)){
+            drawRectOrTex(renderer, tex, x+width*br0, y+height*lat1, x+width*br1, y+height, br0, uMid0, br1, uMid1);
+        }
+
+        // 3. Out-of-plane open indicators (+axis = open pipe rim facing viewer, -axis = recessed pipe bore going down)
+        if(isFaceOpen(idxOut)){
+            renderer.setColor(new Color(32, 36, 42), alpha*0.95f);
+            renderer.fillRect(x+width*0.28f, y+height*0.28f, x+width*0.72f, y+height*0.72f);
+            renderer.setColor(new Color(210, 216, 224), alpha*0.95f);
+            renderer.fillRect(x+width*0.34f, y+height*0.34f, x+width*0.66f, y+height*0.66f);
+            renderer.setColor(new Color(52, 58, 66), alpha*0.95f);
+            renderer.fillRect(x+width*0.40f, y+height*0.40f, x+width*0.60f, y+height*0.60f);
+        }
+        if(isFaceOpen(idxIn)){
+            renderer.setColor(new Color(95, 102, 112), alpha*0.95f);
+            renderer.fillRect(x+width*0.34f, y+height*0.34f, x+width*0.66f, y+height*0.66f);
+            renderer.setColor(new Color(28, 32, 38), alpha*0.95f);
+            renderer.fillRect(x+width*0.40f, y+height*0.40f, x+width*0.60f, y+height*0.60f);
+        }
+
+        // 4. Dangling face red warning markers
+        boolean anyDangling = false;
+        for(boolean d : danglingFace){
+            if(d){anyDangling = true; break;}
+        }
+        if(anyDangling){
+            renderer.setColor(Core.theme.getBlockColorOutlineInvalid(), alpha);
+            float dt = Math.max(2f, width*0.09f);
+            if(danglingFace[idxLeft])renderer.fillRect(x, y+height*0.25f, x+dt, y+height*0.75f);
+            if(danglingFace[idxRight])renderer.fillRect(x+width-dt, y+height*0.25f, x+width, y+height*0.75f);
+            if(danglingFace[idxUp])renderer.fillRect(x+width*0.25f, y, x+width*0.75f, y+dt);
+            if(danglingFace[idxDown])renderer.fillRect(x+width*0.25f, y+height-dt, x+width*0.75f, y+height);
+            if(danglingFace[idxOut]||danglingFace[idxIn]){
+                renderer.fillRect(x+width*0.42f, y+height*0.42f, x+width*0.58f, y+height*0.58f);
+            }
+        }
+        renderer.unbindTexture();
+        renderer.setWhite();
+    }
+    private static void drawRectOrTex(PlanneratorRenderer renderer, Image tex, float x1, float y1, float x2, float y2, float u1, float v1, float u2, float v2){
+        if(tex==null){
+            renderer.setColor(new Color(190, 130, 85));
+            renderer.fillRect(x1, y1, x2, y2);
+        }else{
+            renderer.drawImage(tex, x1, y1, x2, y2, u1, v1, u2, v2);
         }
     }
     @Override
@@ -289,19 +291,22 @@ public class Block extends AbstractBlock{
         Image tex = getTexture();
         if(tex==null)renderer.setColor(Core.theme.getBlockUnknownColor(), alpha);
         else renderer.setWhite(alpha);
+        Function<Direction, Boolean> allFaces = (d) -> true;
         float x0 = x+width*TUBE_MIN, x1 = x+width*TUBE_MAX;
         float y0 = y+height*TUBE_MIN, y1 = y+height*TUBE_MAX;
         float z0 = z+depth*TUBE_MIN, z1 = z+depth*TUBE_MAX;
-        // Exact NuclearCraft 12x12x12 center core [2/16..14/16], culling faces where an open arm attaches
-        renderer.drawCube(x0, y0, z0, x1, y1, z1, tex, (dir) -> !isFaceOpen(directionToIndex(dir)));
+        // Exact NuclearCraft 12x12x12 center core [2/16..14/16]
+        renderer.drawCube(x0, y0, z0, x1, y1, z1, tex, allFaces);
         // Exact NuclearCraft 12x12x2 open face extensions
-        if(isFaceOpen(FACE_DOWN))renderer.drawCube(x0, y, z0, x1, y0, z1, tex, (dir) -> dir!=Direction.PY);
-        if(isFaceOpen(FACE_UP))renderer.drawCube(x0, y1, z0, x1, y+height, z1, tex, (dir) -> dir!=Direction.NY);
-        if(isFaceOpen(FACE_NORTH))renderer.drawCube(x0, y0, z, x1, y1, z0, tex, (dir) -> dir!=Direction.PZ);
-        if(isFaceOpen(FACE_SOUTH))renderer.drawCube(x0, y0, z1, x1, y1, z+depth, tex, (dir) -> dir!=Direction.NZ);
-        if(isFaceOpen(FACE_WEST))renderer.drawCube(x, y0, z0, x0, y1, z1, tex, (dir) -> dir!=Direction.PX);
-        if(isFaceOpen(FACE_EAST))renderer.drawCube(x1, y0, z0, x+width, y1, z1, tex, (dir) -> dir!=Direction.NX);
-        if(overlays!=null)renderOverlay(renderer, x0, y0, z0, x1-x0, y1-y0, z1-z0, multiblock, faceRenderFunc);
+        if(isFaceOpen(FACE_DOWN))renderer.drawCube(x0, y, z0, x1, y0, z1, tex, allFaces);
+        if(isFaceOpen(FACE_UP))renderer.drawCube(x0, y1, z0, x1, y+height, z1, tex, allFaces);
+        if(isFaceOpen(FACE_NORTH))renderer.drawCube(x0, y0, z, x1, y1, z0, tex, allFaces);
+        if(isFaceOpen(FACE_SOUTH))renderer.drawCube(x0, y0, z1, x1, y1, z+depth, tex, allFaces);
+        if(isFaceOpen(FACE_WEST))renderer.drawCube(x, y0, z0, x0, y1, z1, tex, allFaces);
+        if(isFaceOpen(FACE_EAST))renderer.drawCube(x1, y0, z0, x+width, y1, z1, tex, allFaces);
+        if(overlays!=null)renderOverlay(renderer, x0, y0, z0, x1-x0, y1-y0, z1-z0, multiblock, allFaces);
+        renderer.unbindTexture();
+        renderer.setWhite();
     }
     @Override
     public void renderOverlay(PlanneratorRenderer renderer, float x, float y, float z, float width, float height, float depth, Multiblock multiblock, Function<Direction, Boolean> faceRenderFunc){
@@ -350,5 +355,15 @@ public class Block extends AbstractBlock{
     @Override
     public void setRecipe(NCPFElement recipe){
         if(template.inlet!=null)this.recipe = (CondenserRecipe)recipe;
+    }
+    @Override
+    public boolean isEqual(AbstractBlock other){
+        if(!super.isEqual(other))return false;
+        if(other instanceof Block){
+            Block b = (Block)other;
+            if(recipe==null?b.recipe!=null:!recipe.equals(b.recipe))return false;
+            if(!Arrays.equals(tubeSettings, b.tubeSettings))return false;
+        }
+        return true;
     }
 }

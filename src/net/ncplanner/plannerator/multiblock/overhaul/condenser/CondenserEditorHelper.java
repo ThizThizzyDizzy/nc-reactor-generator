@@ -154,6 +154,7 @@ public final class CondenserEditorHelper{
             if(md==null)return;
             Block t = staged.containsKey(p)?staged.get(p):condenser.getBlock(p);
             if(t==null||!t.isTube())return;
+            if(newOpen&&!canConnectTube(condenser, p, md))return;
             Block tc = (Block)t.copy();
             tc.setOpen(md, newOpen);
             staged.put(p, tc);
@@ -171,6 +172,14 @@ public final class CondenserEditorHelper{
             action.put(e.getKey(), e.getValue());
         }
         return action;
+    }
+    /** A tube may open only into another tube or a casing inlet/outlet. */
+    public static boolean canConnectTube(OverhaulCondenser condenser, BlockPos pos, Direction dir){
+        if(dir==null)return false;
+        BlockPos np = pos.offset(dir);
+        if(!condenser.contains(np))return false;
+        Block neighbor = condenser.getBlock(np);
+        return neighbor!=null&&(neighbor.isTube()||(!condenser.isInInterior(neighbor.pos)&&(neighbor.isInlet()||neighbor.isOutlet())));
     }
     private static Block getOrStageTube(OverhaulCondenser condenser, Map<BlockPos, Block> staged, BlockPos pos, Block tubeTemplate){
         Block b = staged.get(pos);

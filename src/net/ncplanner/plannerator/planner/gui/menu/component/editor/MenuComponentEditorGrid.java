@@ -343,6 +343,48 @@ public class MenuComponentEditorGrid extends Component{
                     }
                 }
             }
+            if(multiblock instanceof OverhaulCondenser&&editor.getSelectedTool(0).isEditTool()&&Core.isShiftPressed()){
+                MenuComponentEditorGrid hoveredGrid = mouseover!=null?this:null;
+                if(hoveredGrid==null){
+                    for(Component comp : editor.multibwauk.components){
+                        if(comp instanceof MenuComponentEditorGrid){
+                            MenuComponentEditorGrid grid = (MenuComponentEditorGrid)comp;
+                            if(grid==this||grid.axis!=axis||grid.x1!=x1||grid.x2!=x2||grid.y1!=y1||grid.y2!=y2||grid.mouseover==null)continue;
+                            hoveredGrid = grid;
+                            break;
+                        }
+                    }
+                }
+                if(hoveredGrid!=null){
+                    int[] mo = hoveredGrid.mouseover;
+                    if(mo!=null){
+                        OverhaulCondenser condenser = (OverhaulCondenser)multiblock;
+                        BlockPos bmo = hoveredGrid.gridToBlockCoords(mo[0], mo[1]);
+                        Direction targetFace = hoveredGrid.getTargetTubeFace(Core.isControlPressed());
+                        BoundingBox bbox = multiblock.getBoundingBox();
+                        editor.getSymmetry().applyWithDirection(bmo, bbox.getWidth(), bbox.getHeight(), bbox.getDepth(), (pos, dirTransform) -> {
+                            if(!condenser.isInInterior(pos))return;
+                            Direction mapped = targetFace==null?null:dirTransform.apply(targetFace);
+                            if(mapped==null&&targetFace!=null)mapped = targetFace;
+                            net.ncplanner.plannerator.multiblock.overhaul.condenser.Block cb = condenser.getBlock(pos);
+                            if(cb==null||!cb.isTube()||mapped==null)return;
+                            if(!cb.isOpen(mapped)&&!CondenserEditorHelper.canConnectTube(condenser, pos, mapped))return;
+                            int[] coords = toMouseCoords(pos);
+                            if(coords!=null){
+                                HeatExchangerEditorHelper.drawTubeTargetHighlight(renderer, this.x+coords[0]*blockSize, this.y+coords[1]*blockSize, blockSize, axis, mapped);
+                            }
+                            BlockPos nPos = pos.offset(mapped);
+                            net.ncplanner.plannerator.multiblock.overhaul.condenser.Block nb = condenser.isInInterior(nPos)?condenser.getBlock(nPos):null;
+                            if(nb!=null&&nb.isTube()){
+                                int[] nCoords = toMouseCoords(nPos);
+                                if(nCoords!=null){
+                                    HeatExchangerEditorHelper.drawTubeTargetHighlight(renderer, this.x+nCoords[0]*blockSize, this.y+nCoords[1]*blockSize, blockSize, axis, mapped.getOpposite());
+                                }
+                            }
+                        });
+                    }
+                }
+            }
             if(mouseover!=null){
                 float X = this.x+mouseover[0]*blockSize;
                 float Y = this.y+mouseover[1]*blockSize;
@@ -354,7 +396,7 @@ public class MenuComponentEditorGrid extends Component{
                 renderer.fillRect(X+blockSize/2-border/2, Y+blockSize, X+blockSize/2+border/2, this.y+this.height);
             }
             for(Component comp : editor.multibwauk.components){
-                if(multiblock instanceof OverhaulHeatExchanger)break;
+                if(multiblock instanceof OverhaulHeatExchanger||multiblock instanceof OverhaulCondenser)break;
                 if(comp instanceof MenuComponentEditorGrid){
                     MenuComponentEditorGrid grid = (MenuComponentEditorGrid)comp;
                     if(grid==this)continue;
@@ -456,25 +498,8 @@ public class MenuComponentEditorGrid extends Component{
                 if(multiblock instanceof OverhaulCondenser){
                     OverhaulCondenser condenser = (OverhaulCondenser)multiblock;
                     net.ncplanner.plannerator.multiblock.overhaul.condenser.Block b = (net.ncplanner.plannerator.multiblock.overhaul.condenser.Block)block;
-                    if(b.isTube()){
-                        double lx = (x%blockSize)/blockSize;
-                        double ly = (y%blockSize)/blockSize;
-                        if(lx<0)lx += 1;
-                        if(ly<0)ly += 1;
-                        Direction targetDir;
-                        if(lx>=0.3&&lx<=0.7&&ly>=0.3&&ly<=0.7){
-                            targetDir = button==GLFW_MOUSE_BUTTON_RIGHT
-                                    ?Direction.get(-axis.x, -axis.y, -axis.z)
-                                    :Direction.get(axis.x, axis.y, axis.z);
-                        }else{
-                            double dx = lx-0.5;
-                            double dy = ly-0.5;
-                            if(Math.abs(dx)>=Math.abs(dy)){
-                                targetDir = dx<0?Direction.get(-xAxis.x, -xAxis.y, -xAxis.z):Direction.get(xAxis.x, xAxis.y, xAxis.z);
-                            }else{
-                                targetDir = dy<0?Direction.get(-yAxis.x, -yAxis.y, -yAxis.z):Direction.get(yAxis.x, yAxis.y, yAxis.z);
-                            }
-                        }
+                    if(button==GLFW_MOUSE_BUTTON_LEFT&&b.isTube()){
+                        Direction targetDir = getTargetTubeFace(Core.isControlPressed());
                         SetblocksStateAction act = CondenserEditorHelper.buildToggleTubeFaceAction(condenser, pos, targetDir, editor.getSymmetry());
                         if(!act.isEmpty()){
                             editor.action(act, true);
