@@ -164,6 +164,7 @@ public class MenuInit extends Menu{
                     for(String key : overlays.properties()){
                         Core.overlays.put(key, overlays.getInt(key));
                     }
+                    Core.guiScale = settings.get("guiScale", 0d);
                 }
                 System.out.println("Preloaded Settings");
                 tps.finish();
@@ -218,6 +219,7 @@ public class MenuInit extends Menu{
                     Core.dssl = settings.get("dssl", false);
                     Core.rememberConfig = settings.get("rememberConfig", false);
                     Core.mainMenu3dView = settings.get("mainMenu3dView", true);
+                    Core.guiScale = settings.get("guiScale", 0d);
                     Core.lastLoadedConfig = settings.get("lastLoadedConfig", "default");
                     Config cursor = settings.get("cursor", Config.newConfig());
                     MenuCalibrateCursor.xMult = cursor.get("xMult", 1d);

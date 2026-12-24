@@ -23,6 +23,8 @@ public class NCPFOverhaulSFRDesign extends NCPFCuboidalMultiblockDesign{
         blockRecipes = new NCPFElement[design.length][design[0].length][design[0][0].length];
         NCPFOverhaulSFRConfiguration config = getConfiguration();
         ncpf.getDefined3DArray("design", design, config.blocks);
+        multipart = new int[design.length][design[0].length][design[0][0].length][];
+        ncpf.getMultipart4DArray("multipart", multipart, design);
         ncpf.getRecipe3DArray("block_recipes", blockRecipes, design);
         coolantRecipe = ncpf.getIndex("coolant_recipe", config.coolantRecipes);
     }
@@ -31,6 +33,7 @@ public class NCPFOverhaulSFRDesign extends NCPFCuboidalMultiblockDesign{
         super.convertToObject(ncpf);
         NCPFOverhaulSFRConfiguration config = getConfiguration();
         ncpf.setDefined3DArray("design", design, config.blocks);
+        ncpf.setMultipart4DArray("multipart", multipart, design);
         ncpf.setRecipe3DArray("block_recipes", blockRecipes, design);
         ncpf.setIndex("coolant_recipe", coolantRecipe, config.coolantRecipes);
     }

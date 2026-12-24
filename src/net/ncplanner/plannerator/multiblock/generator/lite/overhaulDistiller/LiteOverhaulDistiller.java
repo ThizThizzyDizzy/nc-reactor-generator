@@ -51,7 +51,7 @@ public class LiteOverhaulDistiller extends LiteMultiblock<OverhaulDistiller>{
         dims[2] = distiller.getInternalDepth();
         recipe = -1;
         if(distiller.recipe!=null)for(int i = 0; i<configuration.recipeDefinition.length; i++){
-            if(CompiledOverhaulDistillerConfiguration.matchesRecipe(configuration.recipeDefinition[i], distiller.recipe.definition)){recipe = i;break;}
+            if(configuration.recipeDefinition[i].matches(distiller.recipe.definition)){recipe = i;break;}
         }
         // Like the reactor lite models, generate the default casing for an unfinished design.
         OverhaulDistiller source = distiller.doCopy();
@@ -162,14 +162,17 @@ public class LiteOverhaulDistiller extends LiteMultiblock<OverhaulDistiller>{
     private void checkPorts(boolean output, int missing){
         if(missing>0)error("Missing "+missing+(output?" output":" input")+" port"+(missing==1?"":"s")+"!");
     }
+    private double getProcessRate(){
+        return recipe>=0&&processTime>0?configuration.recipeFluidInputAmount[recipe]/processTime:0;
+    }
     @Override
     public String getTooltip(){
         return (errors.isEmpty()?"":String.join("\n", errors)+"\n")+"Sieve trays: "+traySieveCount+"\nPacked sieve layers: "+packedSieveCount
                 +"\nSpeed multiplier: "+MathUtil.round(speedMultiplier, 3)+"\nPower multiplier: "+MathUtil.round(basePowerMultiplier, 3)
                 +"\nReflux bonus: "+MathUtil.percent(refluxUnitBonus, 2)+"\nReboiling bonus: "+MathUtil.percent(reboilingUnitBonus, 2)
-                +"\nLiquid distributor bonus: "+MathUtil.percent(liquidDistributorBonus, 2)+"\nPower use: "+MathUtil.round(processPower, 3)+" RF/t"
-                +(recipe>=0&&configuration.recipeHasStats[recipe]&&speedMultiplier>0?"\nProcess time: "+MathUtil.round(processTime, 3)
-                +" ticks\nEnergy per process: "+MathUtil.round(processEnergy, 3)+" RF":"");
+                +"\nDistribution Bonus: "+MathUtil.percent(liquidDistributorBonus, 2)+"\nPower use: "+MathUtil.round(processPower, 3)+" RF/t"
+                +(recipe>=0&&configuration.recipeHasStats[recipe]&&processTime>0?"\nProcess rate: "+MathUtil.round(getProcessRate(), 3)
+                +" mB/t\nEnergy per process: "+MathUtil.round(processEnergy, 3)+" RF":"");
     }
     private VariableInt integer(String name, IntSupplier value){
         return new VariableInt(name){public int getValue(){return value.getAsInt();}};
@@ -192,8 +195,9 @@ public class LiteOverhaulDistiller extends LiteMultiblock<OverhaulDistiller>{
         vars.add(decimal("Power Multiplier", () -> basePowerMultiplier));
         vars.add(decimal("Reflux Bonus", () -> refluxUnitBonus));
         vars.add(decimal("Reboiling Bonus", () -> reboilingUnitBonus));
-        vars.add(decimal("Liquid Distributor Bonus", () -> liquidDistributorBonus));
+        vars.add(decimal("Distribution Bonus", () -> liquidDistributorBonus));
         vars.add(decimal("Process Time", () -> processTime));
+        vars.add(decimal("Process Rate", this::getProcessRate));
         vars.add(decimal("Power Use", () -> processPower));
         vars.add(decimal("Energy Per Process", () -> processEnergy));
         for(int i = 0; i<blockCount.length; i++){
@@ -249,7 +253,7 @@ public class LiteOverhaulDistiller extends LiteMultiblock<OverhaulDistiller>{
     public OverhaulDistiller export(NCPFConfigurationContainer container){
         OverhaulDistillerConfiguration config = container.getConfiguration(OverhaulDistillerConfiguration::new);
         DistillerRecipe r = null;
-        if(recipe>=0)for(DistillerRecipe candidate : config.recipes)if(CompiledOverhaulDistillerConfiguration.matchesRecipe(candidate.definition, configuration.recipeDefinition[recipe])){r = candidate;break;}
+        if(recipe>=0)for(DistillerRecipe candidate : config.recipes)if(candidate.definition.matches(configuration.recipeDefinition[recipe])){r = candidate;break;}
         if(recipe>=0&&r==null)throw new IllegalArgumentException("Distiller recipe missing from export configuration");
         BlockElement[] templates = new BlockElement[configuration.blockDefinition.length];
         for(int i = 0; i<templates.length; i++)for(BlockElement b : config.blocks)if(b.definition.matches(configuration.blockDefinition[i])){templates[i] = b;break;}

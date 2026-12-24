@@ -2,6 +2,7 @@ package net.ncplanner.plannerator.multiblock.symmetry;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -83,6 +84,7 @@ public class StandardSymmetry extends Symmetry{
     }
     @Override
     public void applyWithDirection(BlockPos pos, int w, int h, int d, BiConsumer<BlockPos, UnaryOperator<Direction>> consumer){
+        // Key by (pos, sx, sy, sz) so cells lying on a symmetry plane preserve every distinct direction transform!
         LinkedHashMap<String, Object[]> transforms = new LinkedHashMap<>();
         transforms.put(symKey(pos, 1, 1, 1), new Object[]{pos, new int[]{1, 1, 1}});
         if(mx){
