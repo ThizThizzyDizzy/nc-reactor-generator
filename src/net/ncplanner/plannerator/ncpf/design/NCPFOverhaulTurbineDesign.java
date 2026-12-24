@@ -27,12 +27,15 @@ public class NCPFOverhaulTurbineDesign extends NCPFCuboidalMultiblockDesign{
         if(list!=null)for(int i=0;i<list.size();i++)inputIndices.add(list.getInteger(i));
         NCPFOverhaulTurbineConfiguration config = getConfiguration();
         ncpf.getDefined3DArray("design", design, config.blocks);
+        multipart = new int[design.length][design[0].length][design[0][0].length][];
+        ncpf.getMultipart4DArray("multipart", multipart, design);
         recipe = ncpf.getIndex("recipe", config.recipes);
     }
     @Override
     public void convertToObject(NCPFObject ncpf){
         NCPFOverhaulTurbineConfiguration config = getConfiguration();
         ncpf.setDefined3DArray("design", design, config.blocks);
+        ncpf.setMultipart4DArray("multipart", multipart, design);
         ncpf.setIndex("recipe", recipe, config.recipes);
         if(!inputIndices.isEmpty()){
             NCPFList<Integer> list = new NCPFList<>();

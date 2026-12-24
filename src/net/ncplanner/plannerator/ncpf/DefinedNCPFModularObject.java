@@ -68,6 +68,10 @@ public abstract class DefinedNCPFModularObject extends DefinedNCPFObject{
     public <T extends NCPFModule> T getModule(Supplier<T> module){
         return modules.getModule(module);
     }
+    /** Refresh typed fields after importing modules into the module container. */
+    public void refreshModuleReferences(){
+        definedPlanneratorModules.forEach(module -> module.set.accept(getModule(module.moduleSupplier)));
+    }
     public <T extends NCPFModule> void withModule(Supplier<T> module, Consumer<T> doIfPresent){
         modules.withModule(module, doIfPresent);
     }

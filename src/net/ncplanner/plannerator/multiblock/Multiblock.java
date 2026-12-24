@@ -621,7 +621,7 @@ public abstract class Multiblock<T extends AbstractBlock>{
         HashMap<T, Integer> blocks = new HashMap<>();
         FOR:for(T block : getBlocks(true)){
             for(T t : blocks.keySet()){
-                if(t.isEqual(block)){
+                if(t.matches(block)){
                     blocks.put(t, blocks.get(t)+1);
                     continue FOR;
                 }

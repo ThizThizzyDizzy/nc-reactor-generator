@@ -17,6 +17,7 @@ import net.ncplanner.plannerator.multiblock.BoundingBox;
 import net.ncplanner.plannerator.multiblock.CuboidalMultiblock;
 import net.ncplanner.plannerator.multiblock.Direction;
 import net.ncplanner.plannerator.multiblock.Multiblock;
+import net.ncplanner.plannerator.ncpf.module.NCPFMultipartModule;
 import net.ncplanner.plannerator.multiblock.configuration.TextureManager;
 import net.ncplanner.plannerator.multiblock.editor.Action;
 import net.ncplanner.plannerator.multiblock.editor.Decal;
@@ -28,6 +29,7 @@ import net.ncplanner.plannerator.multiblock.editor.action.SetMultiblockRecipeAct
 import net.ncplanner.plannerator.multiblock.editor.action.SetSelectionAction;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblocksAction;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
+import net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.OverhaulPBR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
 import net.ncplanner.plannerator.multiblock.overhaul.fusion.OverhaulFusionReactor;
 import net.ncplanner.plannerator.multiblock.overhaul.turbine.OverhaulTurbine;
@@ -155,6 +157,8 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
     private final Button resize = add(new Button("Resize", true).setTooltip("Resize the multiblock\nWARNING: This clears the edit history! (undo/redo)"));
     public final DropdownPile dropdownSelectors = add(new DropdownPile(32));
     private final DropdownList blockRecipe;
+    private final ArrayList<DropdownList> multipartDropdowns = new ArrayList<>();
+    private final ArrayList<String> multipartDropdownLabels = new ArrayList<>();
     private final TextView textBox = add(new TextView(0, 0, 0, 0, 24, 24));
     private final Button editMetadata = add(new Button("", true).setTooltip("Modify the multiblock metadata"));
     private final Button symmetrySettings = add(new Button("Symmetry", true));
@@ -314,7 +318,7 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
             int idx = -1;
             for(int id = 0; id<recipeLists[i].size(); id++){
                 for(NCPFElement recipe : recipes){
-                    if(recipeLists[i].get(id).definition.matches(recipe.definition))idx = id;
+                    if(recipe!=null&&recipeLists[i].get(id).definition.matches(recipe.definition))idx = id;
                 }
             }
             if(idx>-1)list.setSelectedIndex(idx);
@@ -471,12 +475,21 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
             renderer.setColor(Core.theme.getSecondaryComponentColor(i));
             renderer.fillRect(dropdownSelectors.x+list.x, dropdownSelectors.y+list.y-list.preferredHeight, dropdownSelectors.x+list.x+list.width, dropdownSelectors.y+list.y);
             renderer.setColor(Core.theme.getComponentTextColor(i));
-            renderer.drawCenteredText(dropdownSelectors.x+list.x, dropdownSelectors.y+list.y-list.preferredHeight, dropdownSelectors.x+list.x+list.width, dropdownSelectors.y+list.y, ((MultiblockRecipeElement)recipeLists[i].get(0)).getTitle());
+            renderer.drawCenteredText(dropdownSelectors.x+list.x, dropdownSelectors.y+list.y-list.preferredHeight, dropdownSelectors.x+list.x+list.width, dropdownSelectors.y+list.y, (recipeLists[i].isEmpty()?"Recipe":((MultiblockRecipeElement)recipeLists[i].get(0)).getTitle()));
         }
-        renderer.setColor(Core.theme.getSecondaryComponentColor(0));
-        renderer.fillRect(dropdownSelectors.x+blockRecipe.x, dropdownSelectors.y+blockRecipe.y-blockRecipe.preferredHeight, dropdownSelectors.x+blockRecipe.x+blockRecipe.width, dropdownSelectors.y+blockRecipe.y);
-        renderer.setColor(Core.theme.getComponentTextColor(0));
-        renderer.drawCenteredText(dropdownSelectors.x+blockRecipe.x, dropdownSelectors.y+blockRecipe.y-blockRecipe.preferredHeight, dropdownSelectors.x+blockRecipe.x+blockRecipe.width, dropdownSelectors.y+blockRecipe.y, "Block Recipe");
+        if(!blockRecipe.allComponents.isEmpty()){
+            renderer.setColor(Core.theme.getSecondaryComponentColor(0));
+            renderer.fillRect(dropdownSelectors.x+blockRecipe.x, dropdownSelectors.y+blockRecipe.y-blockRecipe.preferredHeight, dropdownSelectors.x+blockRecipe.x+blockRecipe.width, dropdownSelectors.y+blockRecipe.y);
+            renderer.setColor(Core.theme.getComponentTextColor(0));
+            renderer.drawCenteredText(dropdownSelectors.x+blockRecipe.x, dropdownSelectors.y+blockRecipe.y-blockRecipe.preferredHeight, dropdownSelectors.x+blockRecipe.x+blockRecipe.width, dropdownSelectors.y+blockRecipe.y, "Block Recipe");
+        }
+        for(int i = 0; i<multipartDropdowns.size(); i++){
+            DropdownList mpList = multipartDropdowns.get(i);
+            renderer.setColor(Core.theme.getSecondaryComponentColor(0));
+            renderer.fillRect(dropdownSelectors.x+mpList.x, dropdownSelectors.y+mpList.y-mpList.preferredHeight, dropdownSelectors.x+mpList.x+mpList.width, dropdownSelectors.y+mpList.y);
+            renderer.setColor(Core.theme.getComponentTextColor(0));
+            renderer.drawCenteredText(dropdownSelectors.x+mpList.x, dropdownSelectors.y+mpList.y-mpList.preferredHeight, dropdownSelectors.x+mpList.x+mpList.width, dropdownSelectors.y+mpList.y, multipartDropdownLabels.get(i));
+        }
         renderer.setWhite();
         super.drawForeground(deltaTime);
     }
@@ -492,7 +505,7 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
         boolean hasPart = false;
         for(Component c : parts.components){
             MenuComponentEditorListBlock comp = (MenuComponentEditorListBlock)c;
-            if(comp.block.isEqual(block)){
+            if(comp.block.matches(block)){
                 hasPart = true;
                 break;
             }
@@ -503,7 +516,7 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
         }
         for(int i = 0; i<parts.components.size(); i++){
             MenuComponentEditorListBlock comp = (MenuComponentEditorListBlock)parts.components.get(i);
-            if(comp.block.isEqual(block))parts.setSelectedIndex(i);
+            if(comp.block.matches(block))parts.setSelectedIndex(i);
         }
         boolean hasRecipe = false;
         for(int i = 0; i<blockRecipe.allComponents.size(); i++){
@@ -671,6 +684,14 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
         if(set.block!=null&&set.block.hasRecipes()){
             set.block.setRecipe(getSelectedBlockRecipe(id));
         }
+        if(set.block!=null&&set.block.hasMultipart()&&!set.block.isNativeMultipart()&&!multipartDropdowns.isEmpty()){
+            int[] sel = new int[multipartDropdowns.size()];
+            for(int i = 0; i<sel.length; i++){
+                int idx = multipartDropdowns.get(i).getSelectedIndex();
+                sel[i] = Math.max(0, idx);
+            }
+            set.block.setMultipartSelections(sel);
+        }
         action(set, true);
     }
     @Override
@@ -756,6 +777,16 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
             }
             select(id, is);
         }
+        if(multiblock instanceof OverhaulPBR){
+            OverhaulPBR opbr = (OverhaulPBR) multiblock;
+            OverhaulPBR.Cluster c = opbr.getCluster(opbr.getBlock(pos));
+            if(c==null)return;
+            ArrayList<BlockPos> is = new ArrayList<>();
+            for(AbstractBlock b : c.blocks){
+                is.add(b.pos);
+            }
+            select(id, is);
+        }
         if(multiblock instanceof OverhaulFusionReactor){
             OverhaulFusionReactor ofr = (OverhaulFusionReactor) multiblock;
             OverhaulFusionReactor.Cluster c = ofr.getCluster(ofr.getBlock(pos));
@@ -783,6 +814,16 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
         if(multiblock instanceof OverhaulMSR){
             OverhaulMSR omsr = (OverhaulMSR) multiblock;
             OverhaulMSR.Cluster c = omsr.getCluster(omsr.getBlock(pos));
+            if(c==null)return;
+            ArrayList<BlockPos> is = new ArrayList<>();
+            for(AbstractBlock b : c.blocks){
+                is.add(b.pos);
+            }
+            deselect(id, is);
+        }
+        if(multiblock instanceof OverhaulPBR){
+            OverhaulPBR opbr = (OverhaulPBR) multiblock;
+            OverhaulPBR.Cluster c = opbr.getCluster(opbr.getBlock(pos));
             if(c==null)return;
             ArrayList<BlockPos> is = new ArrayList<>();
             for(AbstractBlock b : c.blocks){
@@ -1046,7 +1087,7 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
                 NCPFElement element = recipeLists[i].get(list.getSelectedIndex());
                 boolean match = false;
                 for(NCPFElement recipe : recipes){
-                    if(element.definition.matches(recipe.definition)){
+                    if(recipe!=null&&element.definition.matches(recipe.definition)){
                         match = true;
                         break;
                     }
@@ -1107,6 +1148,28 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
         }
         if(!blockRecipe.list.components.isEmpty())blockRecipe.setSelectedIndex(blockRecipe.allComponents.indexOf(blockRecipe.list.components.get(0)));
         for(int i = 0; i<blockRecipe.allComponents.size(); i++)if(was==((MenuComponentElement)blockRecipe.allComponents.get(i)).element)blockRecipe.setSelectedIndex(i);
+        refreshMultipartSelectors();
+    }
+    private synchronized void refreshMultipartSelectors(){
+        // Rebuild unknown-multipart property dropdowns
+        for(DropdownList d : multipartDropdowns)dropdownSelectors.components.remove(d);
+        multipartDropdowns.clear();
+        multipartDropdownLabels.clear();
+        AbstractBlock selected = getSelectedBlock(0);
+        if(selected!=null&&selected.hasMultipart()&&!selected.isNativeMultipart()){
+            NCPFMultipartModule def = selected.getMultipartDefinition();
+            int[] current = selected.getMultipartSelections();
+            for(int i = 0; i<def.properties.size(); i++){
+                NCPFMultipartModule.Property prop = def.properties.get(i);
+                DropdownList list = dropdownSelectors.add(new DropdownList(0, 0, 0, 32, true));
+                for(NCPFMultipartModule.Choice choice : prop.values){
+                    list.add(new Label(0, 0, 0, 32, choice.name));
+                }
+                list.setSelectedIndex(current!=null&&i<current.length?current[i]:prop.defaultValue);
+                multipartDropdowns.add(list);
+                multipartDropdownLabels.add(prop.name);
+            }
+        }
     }
     public synchronized void refreshPartsList(){
         List<AbstractBlock> availableBlocks = ((Multiblock<AbstractBlock>)multiblock).getAvailableBlocks();
@@ -1117,7 +1180,7 @@ public class MenuEdit extends Menu implements Editor, DebugInfoProvider{
         parts.components.clear();
         for(AbstractBlock availableBlock : searchedAvailable){
             parts.add(new MenuComponentEditorListBlock(this, availableBlock));
-            if(selectedBlock.isEqual(availableBlock))idx = i;
+            if(selectedBlock.matches(availableBlock))idx = i;
             i++;
         }
         parts.setSelectedIndex(idx);

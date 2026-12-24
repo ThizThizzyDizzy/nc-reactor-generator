@@ -34,7 +34,10 @@ public class GUI{
         });
         glfwSetCursorPosCallback(window, (window, xpos, ypos) -> {
             if(xpos<0&&ypos<0)onCursorPos(xpos, ypos);
-            else onCursorPos(xpos*MenuCalibrateCursor.xMult/MenuCalibrateCursor.xGUIScale+MenuCalibrateCursor.xOff, ypos*MenuCalibrateCursor.yMult/MenuCalibrateCursor.yGUIScale+MenuCalibrateCursor.yOff);
+            else{
+                double scale = Core.getEffectiveGuiScale();
+                onCursorPos((xpos*MenuCalibrateCursor.xMult/MenuCalibrateCursor.xGUIScale+MenuCalibrateCursor.xOff)/scale, (ypos*MenuCalibrateCursor.yMult/MenuCalibrateCursor.yGUIScale+MenuCalibrateCursor.yOff)/scale);
+            }
         });
         glfwSetDropCallback(window, (window, count, names) -> {
             onDrop(count, names);
@@ -80,8 +83,8 @@ public class GUI{
         DizzyEngine.getLayer(FlatUI.class).open(menu==null?null:new PlanneratorMenu(menu));
         return menu;
     }
-    public int getWidth(){return (int)(DizzyEngine.screenSize.x/MenuCalibrateCursor.xGUIScale);}
-    public int getHeight(){return (int)(DizzyEngine.screenSize.y/MenuCalibrateCursor.yGUIScale);}
+    public int getWidth(){return Math.max(1, (int)Math.round(DizzyEngine.screenSize.x/(MenuCalibrateCursor.xGUIScale*Core.getEffectiveGuiScale())));}
+    public int getHeight(){return Math.max(1, (int)Math.round(DizzyEngine.screenSize.y/(MenuCalibrateCursor.yGUIScale*Core.getEffectiveGuiScale())));}
     private synchronized void onChar(int codepoint){
         menu.onCharTyped((char)codepoint);
     }

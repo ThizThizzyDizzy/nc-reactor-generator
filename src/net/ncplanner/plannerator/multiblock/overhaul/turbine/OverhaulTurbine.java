@@ -886,6 +886,7 @@ public class OverhaulTurbine extends CuboidalMultiblock<Block>{
         });
         design.recipe = recipe;
         design.definition.inputIndices.addAll(inputDesignIndices);
+        design.multipart = net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign.extractMultipart(this);
         return design;
     }
     @Override

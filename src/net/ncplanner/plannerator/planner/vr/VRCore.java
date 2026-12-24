@@ -4,6 +4,7 @@ import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
+import com.thizthizzydizzy.dizzyengine.DizzyEngine;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Color;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.MathUtil;
@@ -365,7 +366,7 @@ public class VRCore{
                 while(VRFPStracker.get(0)<System.currentTimeMillis()-5_000){
                     VRFPStracker.remove(0);
                 }
-                glViewport(0, 0, Core.gui.getWidth(), Core.gui.getHeight());
+                glViewport(0, 0, DizzyEngine.screenSize.x, DizzyEngine.screenSize.y);
                 renderer.projection(new Matrix4f().setPerspective(45, Core.gui.getWidth()/(float)Core.gui.getHeight(), 0.1f, 100));
                 renderer.setWhite();
             }
