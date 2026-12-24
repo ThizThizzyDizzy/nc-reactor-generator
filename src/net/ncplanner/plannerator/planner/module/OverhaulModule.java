@@ -669,62 +669,12 @@ public class OverhaulModule extends Module<Object>{
             overlays.add(pbrFluxOverlay);
         }
         if(multiblock instanceof OverhaulTurbine)overlays.add(validCoilOverlay);
-        if(multiblock instanceof OverhaulHeatExchanger)overlays.add(hxFlowOverlay);
-    }
-    private final EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block> hxFlowOverlay = new EditorOverlay<net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block>("Heat Exchanger Flow & Activity", "Highlights active/contraflow tubes and visualizes tube & shell flow directions", true){
-        @Override
-        public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block block, Multiblock multiblock){
-            if(!block.isTube())return;
-            if(block.active){
-                Color tint = (block.network!=null&&block.network.contraflow)
-                        ?new Color(70, 235, 130)
-                        :new Color(220, 225, 70);
-                renderer.setColor(tint, 0.25f);
-                renderer.fillRect(x, y, x+width, y+height);
-                // Draw flow direction indicator dot offset along projected tubeFlow
-                if(block.tubeFlow!=null){
-                    double dx = block.tubeFlow.x;
-                    double dy = block.tubeFlow.z;
-                    double len = Math.hypot(dx, dy);
-                    if(len>0.15){
-                        float cx = x+width*0.5f;
-                        float cy = y+height*0.5f;
-                        float ux = (float)(dx/len);
-                        float uy = (float)(dy/len);
-                        float tipX = cx+ux*width*0.32f;
-                        float tipY = cy+uy*height*0.32f;
-                        float r = Math.max(2f, width*0.09f);
-                        boolean heating = block.network!=null&&block.network.recipe!=null&&block.network.recipe.stats!=null&&block.network.recipe.stats.isHeating();
-                        renderer.setColor(heating?new Color(80, 195, 255):new Color(255, 130, 60), 0.95f);
-                        renderer.fillRect(tipX-r, tipY-r, tipX+r, tipY+r);
-                    }
-                }
-                if(block.shellFlow!=null){
-                    double dx = block.shellFlow.x;
-                    double dy = block.shellFlow.z;
-                    double len = Math.hypot(dx, dy);
-                    if(len>0.15){
-                        float cx = x+width*0.5f;
-                        float cy = y+height*0.5f;
-                        float ux = (float)(dx/len);
-                        float uy = (float)(dy/len);
-                        float tipX = cx+ux*width*0.38f;
-                        float tipY = cy+uy*height*0.38f;
-                        float r = Math.max(1.5f, width*0.07f);
-                        renderer.setColor(new Color(250, 225, 90), 0.95f);
-                        renderer.fillRect(tipX-r, tipY-r, tipX+r, tipY+r);
-                    }
-                }
-            }else if(!block.valid){
-                renderer.setColor(Core.theme.getBlockColorOutlineInvalid(), 0.35f);
-                renderer.fillRect(x, y, x+width, y+height);
-            }else if(block.useful){
-                renderer.setColor(new Color(140, 175, 215), 0.18f);
-                renderer.fillRect(x, y, x+width, y+height);
-            }
-            renderer.setWhite();
+        if(multiblock instanceof OverhaulHeatExchanger){
+            for(var overlay:hxOverlays)overlays.add(overlay);
         }
-    };
+    }
+    private final java.util.List<net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerOverlay> hxOverlays = java.util.Arrays.stream(net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerOverlay.Kind.values())
+            .map(net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerOverlay::new).collect(java.util.stream.Collectors.toList());
     @Override
     public void getGenerators(LiteMultiblock multiblock, ArrayList<Supplier<InputStream>> generators){
         if(multiblock instanceof net.ncplanner.plannerator.multiblock.generator.lite.overhaulElectrolyzer.LiteOverhaulElectrolyzer){

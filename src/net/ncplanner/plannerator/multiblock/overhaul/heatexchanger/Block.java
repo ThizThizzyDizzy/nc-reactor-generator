@@ -155,16 +155,6 @@ public class Block extends AbstractBlock{
             return;
         }
         super.render(renderer, x, y, width, height, overlays, alpha, multiblock);
-        if(isInlet()&&recipe!=null&&recipe.stats!=null){
-            boolean heating = recipe.stats.isHeating();
-            Color badge = heating?new Color(70, 175, 255):new Color(255, 115, 55);
-            float b = Math.max(3, width*0.24f);
-            renderer.setColor(new Color(20, 22, 26), alpha*0.85f);
-            renderer.fillRect(x+width-b-2, y+2, x+width-2, y+b+2);
-            renderer.setColor(badge, alpha);
-            renderer.fillRect(x+width-b-1, y+3, x+width-3, y+b+1);
-            renderer.setWhite();
-        }
     }
     private void renderTube2D(PlanneratorRenderer renderer, float x, float y, float width, float height, float alpha, Axis axis){
         Axis xAxis = axis.get2DXAxis();
@@ -199,21 +189,7 @@ public class Block extends AbstractBlock{
             drawBaffleBar(renderer, baffleTex, x, y+height*(1f-bFrac), x+width, y+height, 0f, 1f-bFrac, 1f, 1f, baffleCol, alpha);
         }
 
-        // 2. Draw open arms (2/16..14/16) on non-baffled faces at 1:1 UV scale
         renderer.setWhite(alpha);
-        if(isOpen(dirLeft)&&!isBaffle(dirLeft)){
-            drawRectOrTex(renderer, tex, x, y+height*c0, x+width*c0, y+height*c1, 0f, c0, c0, c1);
-        }
-        if(isOpen(dirRight)&&!isBaffle(dirRight)){
-            drawRectOrTex(renderer, tex, x+width*c1, y+height*c0, x+width, y+height*c1, c1, c0, 1f, c1);
-        }
-        if(isOpen(dirUp)&&!isBaffle(dirUp)){
-            drawRectOrTex(renderer, tex, x+width*c0, y, x+width*c1, y+height*c0, c0, 0f, c1, c0);
-        }
-        if(isOpen(dirDown)&&!isBaffle(dirDown)){
-            drawRectOrTex(renderer, tex, x+width*c0, y+height*c1, x+width*c1, y+height, c0, c1, c1, 1f);
-        }
-
         // 3. Draw tube center hub (2/16..14/16 at 1:1 UV scale so texels align seamlessly with open arms)
         drawRectOrTex(renderer, tex, x+width*c0, y+height*c0, x+width*c1, y+height*c1, c0, c0, c1, c1);
 
@@ -282,6 +258,7 @@ public class Block extends AbstractBlock{
                 renderer.fillRect(x+width*0.42f, y+height*0.42f, x+width*0.58f, y+height*0.58f);
             }
         }
+        renderer.unbindTexture();
         renderer.setWhite();
     }
     private static void drawRectOrTex(PlanneratorRenderer renderer, Image tex, float x1, float y1, float x2, float y2, float u1, float v1, float u2, float v2){
@@ -335,6 +312,7 @@ public class Block extends AbstractBlock{
         if(isBaffle(Direction.PZ))renderer.drawCube(x, y, z+depth*(1-bt), x+width, y+height, z+depth, baffleTex, allFaces);
 
         if(overlays!=null)renderOverlay(renderer, x+width*c0, y+height*c0, z+depth*c0, width*(c1-c0), height*(c1-c0), depth*(c1-c0), multiblock, allFaces);
+        renderer.unbindTexture();
         renderer.setWhite();
     }
     @Override

@@ -279,12 +279,13 @@ public final class HeatExchangerEditorHelper{
             if(md==null)return;
             Block t = staged.containsKey(p)?staged.get(p):hx.getBlock(p);
             if(t==null||!t.isTube())return;
+            BlockPos np = p.offset(md);
+            Block nt = staged.containsKey(np)?staged.get(np):hx.getBlock(np);
+            if(newOpen&&!canConnectTube(hx, p, md))return;
             Block tc = (Block)t.copy();
             tc.setOpen(md, newOpen);
             staged.put(p, tc);
 
-            BlockPos np = p.offset(md);
-            Block nt = staged.containsKey(np)?staged.get(np):hx.getBlock(np);
             if(nt!=null&&nt.isTube()){
                 Block ntc = (Block)nt.copy();
                 ntc.setOpen(md.getOpposite(), newOpen);
@@ -295,6 +296,50 @@ public final class HeatExchangerEditorHelper{
             action.put(e.getKey(), e.getValue());
         }
         return action;
+    }
+    /** A tube may open only into another tube or a casing inlet/outlet. */
+    public static boolean canConnectTube(OverhaulHeatExchanger hx, BlockPos pos, Direction dir){
+        if(dir==null)return false;
+        Block neighbor = hx.getBlock(pos.offset(dir));
+        return neighbor!=null&&(neighbor.isTube()||(!hx.isInInterior(neighbor.pos)&&(neighbor.isInlet()||neighbor.isOutlet())));
+    }
+    /** Matching, directional previews on both sides of an inter-layer edit. */
+    public static void drawLayerLinkHighlight(PlanneratorRenderer r, float x, float y, int size, Axis axis, Direction face, boolean tube, boolean erase, float alpha){
+        if(face==null)return;
+        boolean positive = face.x*axis.x+face.y*axis.y+face.z*axis.z>0;
+        Color color = erase?new Color(245, 100, 90):new Color(90, 220, 255);
+        float pad = size*(tube?.30f:.17f), thick = Math.max(2, size*.04f);
+        r.setColor(new Color(15, 25, 32), alpha*.65f);
+        r.fillRect(x+pad-thick, y+pad-thick, x+size-pad+thick, y+size-pad+thick);
+        r.setColor(color, alpha);
+        r.fillRect(x+pad, y+pad, x+size-pad, y+pad+thick);
+        r.fillRect(x+pad, y+size-pad-thick, x+size-pad, y+size-pad);
+        r.fillRect(x+pad, y+pad, x+pad+thick, y+size-pad);
+        r.fillRect(x+size-pad-thick, y+pad, x+size-pad, y+size-pad);
+        float cx=x+size*.5f, cy=y+size*.46f, a=size*.09f;
+        if(positive)r.fillTri(cx-a,cy+a,cx+a,cy+a,cx,cy-a);
+        else r.fillTri(cx-a,cy-a,cx+a,cy-a,cx,cy+a);
+        r.setColor(new Color(15,25,32),alpha*.9f);
+        r.fillRect(x+size*.22f,y+size*.65f,x+size*.78f,y+size*.91f);
+        r.setColor(color,alpha);
+        String label=axis==Axis.Y?(positive?"UP":"DOWN"):(positive?"+":"-")+axis.name();
+        r.drawCenteredText(x+size*.23f,y+size*.66f,x+size*.77f,y+size*.90f,label);
+        r.setWhite();
+    }
+    public static void drawTubeTargetHighlight(PlanneratorRenderer r,float x,float y,int size,Axis axis,Direction face){
+        if(face==null)return;
+        if(face.x*axis.x+face.y*axis.y+face.z*axis.z!=0){
+            drawLayerLinkHighlight(r,x,y,size,axis,face,true,false,.95f);
+            return;
+        }
+        Axis ax=axis.get2DXAxis(), ay=axis.get2DYAxis();
+        float dx=face.x*ax.x+face.y*ax.y+face.z*ax.z;
+        float dy=face.x*ay.x+face.y*ay.y+face.z*ay.z;
+        float cx=x+size*.5f,cy=y+size*.5f,t=Math.max(2,size*.07f);
+        r.setColor(new Color(90,220,255),.95f);
+        if(dx!=0)r.fillRect(Math.min(cx,cx+dx*size*.5f),cy-t,Math.max(cx,cx+dx*size*.5f),cy+t);
+        else r.fillRect(cx-t,Math.min(cy,cy+dy*size*.5f),cx+t,Math.max(cy,cy+dy*size*.5f));
+        r.setWhite();
     }
     private static Block getOrStageTube(OverhaulHeatExchanger hx, Map<BlockPos, Block> staged, BlockPos pos, Block tubeTemplate){
         Block b = staged.get(pos);
@@ -375,24 +420,8 @@ public final class HeatExchangerEditorHelper{
             renderer.fillRect(X, Y, X+blockSize, Y+bar);
         }else if(targetFace==dirDown){
             renderer.fillRect(X, Y+blockSize-bar, X+blockSize, Y+blockSize);
-        }else if(targetFace==dirOut){
-            // Top between-layer baffle preview: inset strictly inside edge bars
-            float ip = bar+Math.max(1f, blockSize*0.02f);
-            float ft = Math.max(2.5f, blockSize*0.07f);
-            renderer.fillRect(X+ip, Y+ip, X+blockSize-ip, Y+ip+ft);
-            renderer.fillRect(X+ip, Y+blockSize-ip-ft, X+blockSize-ip, Y+blockSize-ip);
-            renderer.fillRect(X+ip, Y+ip, X+ip+ft, Y+blockSize-ip);
-            renderer.fillRect(X+blockSize-ip-ft, Y+ip, X+blockSize-ip, Y+blockSize-ip);
-        }else if(targetFace==dirIn){
-            // Bottom between-layer baffle preview: darker recessed steel inset frame
-            Color backCol = erase?col:new Color(115, 122, 132);
-            renderer.setColor(backCol, alpha*0.9f);
-            float ip = bar+Math.max(1f, blockSize*0.02f);
-            float ft = Math.max(2.5f, blockSize*0.07f);
-            renderer.fillRect(X+ip, Y+ip, X+blockSize-ip, Y+ip+ft);
-            renderer.fillRect(X+ip, Y+blockSize-ip-ft, X+blockSize-ip, Y+blockSize-ip);
-            renderer.fillRect(X+ip, Y+ip, X+ip+ft, Y+blockSize-ip);
-            renderer.fillRect(X+blockSize-ip-ft, Y+ip, X+blockSize-ip, Y+blockSize-ip);
+        }else if(targetFace==dirOut||targetFace==dirIn){
+            drawLayerLinkHighlight(renderer, X, Y, blockSize, axis, targetFace, false, erase, alpha);
         }
         renderer.setWhite();
     }
@@ -432,7 +461,7 @@ public final class HeatExchangerEditorHelper{
                 if(isTube&&mappedFace!=null){
                     BlockPos np = p.offset(mappedFace);
                     Block nb = hx.isInInterior(np)?hx.getBlock(np):null;
-                    if(nb!=null&&nb.isTube()){
+                    if((nb!=null&&nb.isTube())||(hx.isInInterior(np)&&(mappedFace.x*axis.x+mappedFace.y*axis.y+mappedFace.z*axis.z)!=0)){
                         int nsx = np.x*xAxis.x+np.y*xAxis.y+np.z*xAxis.z-x1;
                         int nsy = np.x*yAxis.x+np.y*yAxis.y+np.z*yAxis.z-y1;
                         int nsz = np.x*axis.x+np.y*axis.y+np.z*axis.z;
