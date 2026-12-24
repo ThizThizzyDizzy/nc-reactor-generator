@@ -1,7 +1,9 @@
 package net.ncplanner.plannerator.multiblock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
+import net.ncplanner.plannerator.ncpf.module.NCPFMultipartModule;
 import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Color;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
@@ -26,6 +28,7 @@ import org.joml.Vector3f;
 public abstract class AbstractBlock implements Pinnable{
     protected NCPFConfigurationContainer configuration;
     public final BlockPos pos;
+    protected int[] multipartSelections;
     private Image grayscaleTexture = null;
     public AbstractBlock(NCPFConfigurationContainer configuration, BlockPos pos){
         this.configuration = configuration;
@@ -116,6 +119,12 @@ public abstract class AbstractBlock implements Pinnable{
     }
     public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, ArrayList<EditorOverlay> overlays, Multiblock multiblock){
         render(renderer, x, y, width, height, overlays, 1, multiblock);
+    }
+    public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, ArrayList<EditorOverlay> overlays, Multiblock multiblock, Axis axis){
+        render(renderer, x, y, width, height, overlays, 1, multiblock, axis);
+    }
+    public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, ArrayList<EditorOverlay> overlays, float alpha, Multiblock multiblock, Axis axis){
+        render(renderer, x, y, width, height, overlays, alpha, multiblock);
     }
     public void render(PlanneratorRenderer renderer, float x, float y, float width, float height, ArrayList<EditorOverlay> overlays, float alpha, Multiblock multiblock){
         if(getTexture()==null){
@@ -331,6 +340,7 @@ public abstract class AbstractBlock implements Pinnable{
         NCPFElement recipe = getRecipe();
         if(recipe!=null)b.setRecipe(recipe);
         copyProperties(b);
+        copyMultipartTo(b);
         return b;
     }
     public abstract boolean isValid();
@@ -370,7 +380,66 @@ public abstract class AbstractBlock implements Pinnable{
     }
     public abstract AbstractBlock copy();
     public boolean isEqual(AbstractBlock other){//TODO difference between this and matches??
-        return matches(other);
+        if(!matches(other))return false;
+        if(hasMultipart()||other.hasMultipart()){
+            return Arrays.equals(getMultipartSelections(), other.getMultipartSelections());
+        }
+        return true;
+    }
+    public NCPFMultipartModule getMultipartDefinition(){
+        NCPFElement tmpl = getTemplate();
+        return tmpl==null?null:tmpl.getModule(NCPFMultipartModule::new);
+    }
+    public boolean hasMultipart(){
+        NCPFMultipartModule def = getMultipartDefinition();
+        return def!=null&&def.exists();
+    }
+    /** True if this block has dedicated native editor tools (e.g. Heat Exchanger tubes) rather than manual property dropdowns. */
+    public boolean isNativeMultipart(){
+        return false;
+    }
+    public int[] getMultipartSelections(){
+        NCPFMultipartModule def = getMultipartDefinition();
+        if(def==null||!def.exists())return null;
+        if(multipartSelections==null||multipartSelections.length!=def.properties.size()){
+            multipartSelections = def.defaultSelections();
+        }
+        return multipartSelections.clone();
+    }
+    public void setMultipartSelections(int[] selections){
+        NCPFMultipartModule def = getMultipartDefinition();
+        if(def==null||!def.exists()){
+            multipartSelections = null;
+            return;
+        }
+        multipartSelections = def.selections(selections);
+    }
+    public String getMultipartChoiceName(String propertyName){
+        NCPFMultipartModule def = getMultipartDefinition();
+        if(def==null)return null;
+        int pIdx = def.getPropertyIndex(propertyName);
+        if(pIdx<0)return null;
+        int[] sel = getMultipartSelections();
+        return def.properties.get(pIdx).values.get(sel[pIdx]).name;
+    }
+    public void setMultipartChoice(String propertyName, String choiceName){
+        NCPFMultipartModule def = getMultipartDefinition();
+        if(def==null)return;
+        int pIdx = def.getPropertyIndex(propertyName);
+        if(pIdx<0)return;
+        int cIdx = def.properties.get(pIdx).getChoiceIndex(choiceName);
+        if(cIdx<0)return;
+        int[] sel = getMultipartSelections();
+        sel[pIdx] = cIdx;
+        multipartSelections = sel;
+    }
+    public void copyMultipartTo(AbstractBlock other){
+        if(other==null)return;
+        if(multipartSelections!=null){
+            other.multipartSelections = multipartSelections.clone();
+        }else{
+            other.multipartSelections = null;
+        }
     }
     public boolean roughMatch(String blockNam){
         blockNam = StringUtil.toLowerCase(blockNam);
@@ -391,6 +460,7 @@ public abstract class AbstractBlock implements Pinnable{
     }
     public boolean shouldRenderFace(AbstractBlock against){
         if(against==null)return true;
+        if(!against.isFullBlock())return true;
         if(matches(against))return false;
         return Core.hasAlpha(against.getBaseTexture());
     }

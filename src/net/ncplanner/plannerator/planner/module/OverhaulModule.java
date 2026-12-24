@@ -21,6 +21,7 @@ import net.ncplanner.plannerator.multiblock.generator.lite.overhaulDistiller.Lit
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.OverhaulPBR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
+import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.OverhaulHeatExchanger;
 import net.ncplanner.plannerator.multiblock.overhaul.turbine.OverhaulTurbine;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.Task;
@@ -668,7 +669,12 @@ public class OverhaulModule extends Module<Object>{
             overlays.add(pbrFluxOverlay);
         }
         if(multiblock instanceof OverhaulTurbine)overlays.add(validCoilOverlay);
+        if(multiblock instanceof OverhaulHeatExchanger){
+            for(var overlay:hxOverlays)overlays.add(overlay);
+        }
     }
+    private final java.util.List<net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerOverlay> hxOverlays = java.util.Arrays.stream(net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerOverlay.Kind.values())
+            .map(net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerOverlay::new).collect(java.util.stream.Collectors.toList());
     @Override
     public void getGenerators(LiteMultiblock multiblock, ArrayList<Supplier<InputStream>> generators){
         if(multiblock instanceof net.ncplanner.plannerator.multiblock.generator.lite.overhaulElectrolyzer.LiteOverhaulElectrolyzer){

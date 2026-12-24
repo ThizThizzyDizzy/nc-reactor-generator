@@ -547,8 +547,16 @@ public class MenuMain extends Menu{
         vr.enabled = !(adding||metadating);
         importFile.enabled = !(adding||metadating);
         exportMain.enabled = !(adding||metadating)&&multiblocks.getSelectedIndex()!=-1;
-        for(Component c : exportMultiblock.components){
-            if(c instanceof Button)((Button)c).enabled = !(adding||metadating)&&multiblocks.getSelectedIndex()!=-1;
+        Multiblock selectedForExport = getSelectedMultiblock();
+        for(int i = 0; i<exportMultiblock.allComponents.size(); i++){
+            Component c = exportMultiblock.allComponents.get(i);
+            if(c instanceof Button&&c!=exportMain){
+                boolean supported = selectedForExport!=null;
+                if(supported&&i-1>=0&&i-1<FileWriter.formats.size()){
+                    supported = FileWriter.formats.get(i-1).isMultiblockSupported(selectedForExport);
+                }
+                ((Button)c).enabled = !(adding||metadating)&&multiblocks.getSelectedIndex()!=-1&&supported;
+            }
         }
         saveFile.enabled = !Core.multiblocks.isEmpty()&&!(adding||metadating);
         loadFile.enabled = !(adding||metadating);
