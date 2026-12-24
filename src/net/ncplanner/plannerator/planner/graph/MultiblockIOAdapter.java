@@ -87,14 +87,96 @@ public interface MultiblockIOAdapter<T extends Multiblock>{
     static String formatElementName(NCPFElementDefinition def){
         if(def instanceof NCPFLegacyItemElement){
             NCPFLegacyItemElement item = (NCPFLegacyItemElement)def;
-            String ncName = formatNuclearCraftIsotope(item.name, item.metadata);
+            String ncName = formatNuclearCraftItem(item.name, item.metadata);
             if(ncName!=null)return ncName;
         }
         return formatFluidName(def);
     }
-    static String formatNuclearCraftIsotope(String name, Integer meta){
+    static String formatNuclearCraftItem(String name, Integer meta){
         if(name==null||meta==null||!name.startsWith("nuclearcraft:"))return null;
         String id = name.substring("nuclearcraft:".length());
+        String[] ingotMaterials = {
+            "Copper", "Tin", "Lead", "Thorium", "Uranium", "Boron", "Lithium", "Magnesium",
+            "Graphite", "Beryllium", "Zirconium", "Manganese", "Aluminum", "Silver",
+            "Manganese Oxide", "Manganese Dioxide"
+        };
+        switch(id){
+            case "ingot":
+                return (meta>=0&&meta<ingotMaterials.length)?ingotMaterials[meta]+" Ingot":null;
+            case "dust":
+                return (meta>=0&&meta<ingotMaterials.length)?ingotMaterials[meta]+" Dust":null;
+            case "ingot_block":
+                return (meta>=0&&meta<ingotMaterials.length)?ingotMaterials[meta]+" Block":null;
+            case "ore":
+                return (meta>=0&&meta<ingotMaterials.length)?ingotMaterials[meta]+" Ore":null;
+            case "alloy":{
+                String[] alloys = {
+                    "Bronze", "Tough Alloy", "Hard Carbon Alloy", "Magnesium Diboride Alloy",
+                    "Lithium Manganese Dioxide Alloy", "Steel", "Ferroboron Alloy", "Shibuichi Alloy",
+                    "Tin Silver Alloy", "Lead Platinum Alloy", "Extreme Alloy", "Thermoconducting Alloy",
+                    "Zircaloy", "Silicon Carbide", "SiC-SiC CMC", "HSLA Steel"
+                };
+                return (meta>=0&&meta<alloys.length)?alloys[meta]:null;
+            }
+            case "gem":{
+                String[] gems = {
+                    "Rhodochrosite", "Boron Nitride", "Fluorite", "Villiaumite",
+                    "Carobbiite", "Boron Arsenide", "Silicon"
+                };
+                return (meta>=0&&meta<gems.length)?gems[meta]:null;
+            }
+            case "fission_dust":{
+                String[] fd = {
+                    "Bismuth Dust", "Radium Dust", "Polonium Dust", "TBP Dust",
+                    "Protactinium-233 Dust", "Strontium-90 Dust", "Ruthenium-106 Dust",
+                    "Caesium-137 Dust", "Promethium-147 Dust", "Europium-155 Dust"
+                };
+                return (meta>=0&&meta<fd.length)?fd[meta]:null;
+            }
+            case "part":{
+                String[] parts = {
+                    "Basic Plating", "Advanced Plating", "DU Plating", "Elite Plating",
+                    "Copper Solenoid", "Magnesium Diboride Solenoid", "Bioplastic", "Servo",
+                    "Motor", "Actuator", "Chassis", "Empty Frame", "Steel Frame",
+                    "Empty Heat Sink", "Sintered Steel", "Pyrolytic Carbon"
+                };
+                return (meta>=0&&meta<parts.length)?parts[meta]:null;
+            }
+        }
+        if(id.startsWith("fuel_")||id.startsWith("depleted_fuel_")||id.startsWith("pellet_")){
+            boolean depleted = id.startsWith("depleted_fuel_");
+            boolean pellet = id.startsWith("pellet_");
+            String family = depleted?id.substring("depleted_fuel_".length()):(pellet?id.substring("pellet_".length()):id.substring("fuel_".length()));
+            String[] fuels = null;
+            switch(family){
+                case "thorium": fuels = new String[]{"TBU"}; break;
+                case "uranium": fuels = new String[]{"LEU-233", "HEU-233", "LEU-235", "HEU-235"}; break;
+                case "neptunium": fuels = new String[]{"LEN-236", "HEN-236"}; break;
+                case "plutonium": fuels = new String[]{"LEP-239", "HEP-239", "LEP-241", "HEP-241"}; break;
+                case "mixed": fuels = new String[]{"MIX-239", "MIX-241"}; break;
+                case "americium": fuels = new String[]{"LEA-242", "HEA-242"}; break;
+                case "curium": fuels = new String[]{"LECm-243", "HECm-243", "LECm-245", "HECm-245", "LECm-247", "HECm-247"}; break;
+                case "berkelium": fuels = new String[]{"LEB-248", "HEB-248"}; break;
+                case "californium": fuels = new String[]{"LECf-249", "HECf-249", "LECf-251", "HECf-251"}; break;
+            }
+            if(fuels!=null){
+                if(pellet){
+                    int fIdx = meta/2;
+                    int pForm = meta%2;
+                    if(fIdx>=0&&fIdx<fuels.length){
+                        return fuels[fIdx]+(pForm==1?" Carbide":"")+" Pellet";
+                    }
+                }else{
+                    String[] fuelForms = {" TRISO", " Oxide", " Nitride", " ZA"};
+                    int fIdx = meta/4;
+                    int fForm = meta%4;
+                    if(fIdx>=0&&fIdx<fuels.length&&fForm>=0&&fForm<fuelForms.length){
+                        return (depleted?"Depleted ":"")+fuels[fIdx]+fuelForms[fForm];
+                    }
+                }
+            }
+            return null;
+        }
         String[] forms = {"", " Carbide", " Oxide", " Nitride", " ZA"};
         String[] isotopes = null;
         switch(id){
