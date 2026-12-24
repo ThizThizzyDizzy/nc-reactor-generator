@@ -224,7 +224,7 @@ public class Block extends AbstractBlock{
     }
     @Override
     public boolean isEqual(AbstractBlock other){
-        return other instanceof Block&&((Block)other).template==template;
+        return super.isEqual(other)&&other instanceof Block&&((Block)other).template==template;
     }
     public boolean canCluster(){
         return isConductor()||(isActive()&&(isHeatingBlanket()||isBreedingBlanket()||isHeatsink()));

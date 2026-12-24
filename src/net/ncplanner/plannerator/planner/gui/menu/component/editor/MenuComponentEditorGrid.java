@@ -7,7 +7,12 @@ import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import net.ncplanner.plannerator.multiblock.AbstractBlock;
 import net.ncplanner.plannerator.multiblock.Axis;
 import net.ncplanner.plannerator.multiblock.BlockPos;
+import net.ncplanner.plannerator.multiblock.BoundingBox;
+import net.ncplanner.plannerator.multiblock.Direction;
 import net.ncplanner.plannerator.multiblock.Multiblock;
+import net.ncplanner.plannerator.multiblock.editor.action.SetblocksStateAction;
+import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerEditorHelper;
+import net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.OverhaulHeatExchanger;
 import net.ncplanner.plannerator.multiblock.configuration.TextureManager;
 import net.ncplanner.plannerator.multiblock.editor.Decal;
 import net.ncplanner.plannerator.multiblock.editor.EditorSpace;
@@ -40,6 +45,8 @@ public class MenuComponentEditorGrid extends Component{
     public final MenuEdit editor;
     public int blockSize;
     public int[] mouseover;
+    public double mouseoverSubX = 0.5;
+    public double mouseoverSubY = 0.5;
     /** Disable hardware polling for tutorial grids driven by simulated cursor/button events. */
     public boolean usePhysicalMouseState = true;
     private static final int resonatingTime = 60;
@@ -148,10 +155,17 @@ public class MenuComponentEditorGrid extends Component{
                 float X = this.x+x*blockSize;
                 float Y = this.y+y*blockSize;
                 if(block!=null){
-                    block.render(renderer, X, Y, blockSize, blockSize, editor.overlays, multiblock);
+                    block.render(renderer, X, Y, blockSize, blockSize, editor.overlays, multiblock, axis);
                     if(block.hasRecipes()&&block.getRecipe()==editor.getSelectedBlockRecipe(0)){
                         renderer.setColor(Core.theme.getSelectionColor(), resonatingAlpha);
                         renderer.fillRect(X, Y, X+blockSize, Y+blockSize);
+                    }
+                }
+                if(block==null&&multiblock instanceof OverhaulHeatExchanger){
+                    for(EditorOverlay overlay:editor.overlays){
+                        if(overlay.isActive()&&overlay instanceof net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerOverlay){
+                            ((net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.HeatExchangerOverlay)overlay).renderEmpty(renderer,X,Y,blockSize,blockSize,pos,(OverhaulHeatExchanger)multiblock);
+                        }
                     }
                 }
                 if(multiblock instanceof OverhaulFusionReactor&&((OverhaulFusionReactor)multiblock).getLocationCategory(pos)==OverhaulFusionReactor.LocationCategory.PLASMA){
@@ -278,6 +292,54 @@ public class MenuComponentEditorGrid extends Component{
                 renderer.fillRect(X, Y+border, X+border, Y+blockSize-border);
                 renderer.fillRect(X+blockSize-border, Y+border, X+blockSize, Y+blockSize-border);
             });
+            if(multiblock instanceof OverhaulHeatExchanger&&editor.getSelectedTool(0).isEditTool()&&(HeatExchangerEditorHelper.isBaffleSelected(editor, 0)||Core.isShiftPressed())){
+                MenuComponentEditorGrid hoveredGrid = mouseover!=null?this:null;
+                if(hoveredGrid==null){
+                    for(Component comp : editor.multibwauk.components){
+                        if(comp instanceof MenuComponentEditorGrid){
+                            MenuComponentEditorGrid grid = (MenuComponentEditorGrid)comp;
+                            if(grid==this||grid.axis!=axis||grid.x1!=x1||grid.x2!=x2||grid.y1!=y1||grid.y2!=y2||grid.mouseover==null)continue;
+                            hoveredGrid = grid;
+                            break;
+                        }
+                    }
+                }
+                if(hoveredGrid!=null){
+                    int[] mo = hoveredGrid.mouseover;
+                    if(mo!=null){
+                        OverhaulHeatExchanger hx = (OverhaulHeatExchanger)multiblock;
+                        BlockPos bmo = hoveredGrid.gridToBlockCoords(mo[0], mo[1]);
+                        boolean baffle = HeatExchangerEditorHelper.isBaffleSelected(editor, 0);
+                        Direction targetFace = baffle?hoveredGrid.getTargetBaffleFace():hoveredGrid.getTargetTubeFace(Core.isControlPressed());
+                        BoundingBox bbox = multiblock.getBoundingBox();
+                        editor.getSymmetry().applyWithDirection(bmo, bbox.getWidth(), bbox.getHeight(), bbox.getDepth(), (pos, dirTransform) -> {
+                            if(!hx.isInInterior(pos))return;
+                            Direction mapped = targetFace==null?null:dirTransform.apply(targetFace);
+                            if(mapped==null&&targetFace!=null)mapped = targetFace;
+                            net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block hb = hx.getBlock(pos);
+                            boolean isTube = hb!=null&&hb.isTube();
+                            if(isTube&&mapped==null)return;
+                            if(!baffle&&(!isTube||(!hb.isOpen(mapped)&&!HeatExchangerEditorHelper.canConnectTube(hx,pos,mapped))))return;
+                            int[] coords = toMouseCoords(pos);
+                            if(coords!=null){
+                                if(baffle)HeatExchangerEditorHelper.drawBaffleTargetHighlight(renderer, this.x+coords[0]*blockSize, this.y+coords[1]*blockSize, blockSize, axis, mapped, isTube, false, 0.95f);
+                                else HeatExchangerEditorHelper.drawTubeTargetHighlight(renderer, this.x+coords[0]*blockSize, this.y+coords[1]*blockSize, blockSize, axis, mapped);
+                            }
+                            if(isTube&&mapped!=null){
+                                BlockPos nPos = pos.offset(mapped);
+                                net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block nb = hx.isInInterior(nPos)?hx.getBlock(nPos):null;
+                                if((nb!=null&&nb.isTube())||(baffle&&hx.isInInterior(nPos)&&(mapped.x*axis.x+mapped.y*axis.y+mapped.z*axis.z)!=0)){
+                                    int[] nCoords = toMouseCoords(nPos);
+                                    if(nCoords!=null){
+                                        if(baffle)HeatExchangerEditorHelper.drawBaffleTargetHighlight(renderer, this.x+nCoords[0]*blockSize, this.y+nCoords[1]*blockSize, blockSize, axis, mapped.getOpposite(), true, false, 0.95f);
+                                        else HeatExchangerEditorHelper.drawTubeTargetHighlight(renderer, this.x+nCoords[0]*blockSize, this.y+nCoords[1]*blockSize, blockSize, axis, mapped.getOpposite());
+                                    }
+                                }
+                            }
+                        });
+                    }
+                }
+            }
             if(mouseover!=null){
                 float X = this.x+mouseover[0]*blockSize;
                 float Y = this.y+mouseover[1]*blockSize;
@@ -289,6 +351,7 @@ public class MenuComponentEditorGrid extends Component{
                 renderer.fillRect(X+blockSize/2-border/2, Y+blockSize, X+blockSize/2+border/2, this.y+this.height);
             }
             for(Component comp : editor.multibwauk.components){
+                if(multiblock instanceof OverhaulHeatExchanger)break;
                 if(comp instanceof MenuComponentEditorGrid){
                     MenuComponentEditorGrid grid = (MenuComponentEditorGrid)comp;
                     if(grid==this)continue;
@@ -331,11 +394,34 @@ public class MenuComponentEditorGrid extends Component{
         if(sy<0||sy>y2-y1)return null;
         return new int[]{sx,sy};
     }
+    private void updateMouseoverSub(double x, double y){
+        if(blockSize<=0||Double.isNaN(x)||Double.isNaN(y))return;
+        double sx = (x%blockSize)/blockSize;
+        double sy = (y%blockSize)/blockSize;
+        if(sx<0)sx+=1;
+        if(sy<0)sy+=1;
+        mouseoverSubX = sx;
+        mouseoverSubY = sy;
+    }
+    /** Resolves which face of the hovered cell is targeted by the cursor sub-cell position for baffle painting. */
+    public Direction getTargetBaffleFace(){
+        return HeatExchangerEditorHelper.resolveSubCellFace(axis, mouseoverSubX, mouseoverSubY, Core.isShiftPressed());
+    }
+    public Direction getTargetTubeFace(boolean below){
+        if(mouseoverSubX>=0.3&&mouseoverSubX<=0.7&&mouseoverSubY>=0.3&&mouseoverSubY<=0.7){
+            return below?Direction.get(-axis.x,-axis.y,-axis.z):Direction.get(axis.x,axis.y,axis.z);
+        }
+        double dx=mouseoverSubX-.5, dy=mouseoverSubY-.5;
+        return Math.abs(dx)>=Math.abs(dy)
+                ?Direction.get(dx<0?-xAxis.x:xAxis.x,dx<0?-xAxis.y:xAxis.y,dx<0?-xAxis.z:xAxis.z)
+                :Direction.get(dy<0?-yAxis.x:yAxis.x,dy<0?-yAxis.y:yAxis.y,dy<0?-yAxis.z:yAxis.z);
+    }
     @Override
     public void onCursorMoved(double x, double y){
         super.onCursorMoved(x, y);
         synchronized(synchronizer){
             mouseover = new int[]{(int)x/blockSize,(int)y/blockSize};
+            updateMouseoverSub(x, y);
         }
         if(usePhysicalMouseState&&Input.getMouseButton(DizzyEngine.window, GLFW_MOUSE_BUTTON_LEFT)==GLFW_PRESS)mouseDragged(x, y, 0);
         if(usePhysicalMouseState&&Input.getMouseButton(DizzyEngine.window, GLFW_MOUSE_BUTTON_RIGHT)==GLFW_PRESS)mouseDragged(x, y, 1);
@@ -356,6 +442,9 @@ public class MenuComponentEditorGrid extends Component{
     @Override
     public void onMouseButton(double x, double y, int button, int action, int mods){
         super.onMouseButton(x, y, button, action, mods);
+        synchronized(synchronizer){
+            updateMouseoverSub(x, y);
+        }
         BlockPos pos = mouseToBlockCoords(x, y);
         if(action==GLFW_PRESS){
             AbstractBlock block = multiblock.getBlock(pos);
@@ -437,6 +526,24 @@ public class MenuComponentEditorGrid extends Component{
                         }
                     }
                 }
+                if(multiblock instanceof OverhaulHeatExchanger){
+                    OverhaulHeatExchanger hx = (OverhaulHeatExchanger)multiblock;
+                    net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block b = (net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block)block;
+                    if(button==GLFW_MOUSE_BUTTON_LEFT&&b.isTube()&&!HeatExchangerEditorHelper.isBaffleSelected(editor, 0)){
+                        Direction targetDir = getTargetTubeFace(Core.isControlPressed());
+                        SetblocksStateAction act = HeatExchangerEditorHelper.buildToggleTubeFaceAction(hx, pos, targetDir, editor.getSymmetry());
+                        if(!act.isEmpty()){
+                            editor.action(act, true);
+                            didSomething = true;
+                        }
+                    }else if(b.isInlet()&&editor.getSelectedBlockRecipe(0)!=null){
+                        net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block copy = (net.ncplanner.plannerator.multiblock.overhaul.heatexchanger.Block)b.copy();
+                        copy.setRecipe(editor.getSelectedBlockRecipe(0));
+                        SetblocksStateAction act = new SetblocksStateAction().put(pos, copy);
+                        editor.action(act, true);
+                        didSomething = true;
+                    }
+                }
             }
             if(!didSomething){
                 if(button==GLFW_MOUSE_BUTTON_MIDDLE){
@@ -450,6 +557,9 @@ public class MenuComponentEditorGrid extends Component{
     }
     public void mouseDragged(double x, double y, int button){
         if(button!=0&&button!=1)return;
+        synchronized(synchronizer){
+            updateMouseoverSub(x, y);
+        }
         editor.getSelectedTool(0).mouseDragged(this, editorSpace, mouseToBlockCoords(x, y), button);
     }
     public boolean isSelected(int x, int y){

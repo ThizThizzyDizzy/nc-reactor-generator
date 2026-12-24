@@ -1,8 +1,13 @@
 package net.ncplanner.plannerator.multiblock.overhaul.electrolyzer;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
+import net.ncplanner.plannerator.multiblock.AbstractBlock;
 import net.ncplanner.plannerator.multiblock.Axis;
 import net.ncplanner.plannerator.multiblock.BlockPos;
 import net.ncplanner.plannerator.multiblock.CuboidalMultiblock;
@@ -47,6 +52,7 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
     public boolean structureValid;
     public final List<String> errors = new ArrayList<>();
     private LiteOverhaulElectrolyzer calculated;
+    private Set<BlockPos> editedElectrodeColumns;
     public OverhaulElectrolyzer(){
         this(null);
     }
@@ -81,6 +87,85 @@ public class OverhaulElectrolyzer extends CuboidalMultiblock<Block>{
     @Override
     public boolean canBePlacedInCasingFace(Block b){
         return b.isCasing();
+    }
+    @Override
+    public void setBlockExact(BlockPos pos, Block block){
+        if(editedElectrodeColumns!=null&&pos.x>0&&pos.x<=x&&pos.y>0&&pos.y<=y&&pos.z>0&&pos.z<=z
+                &&(isElectrode(block)||isElectrode(getBlock(pos)))){
+            editedElectrodeColumns.add(new BlockPos(pos.x, 0, pos.z));
+        }
+        super.setBlockExact(pos, block);
+    }
+    @Override
+    public void action(Action action, boolean calculate, boolean allowUndo){
+        super.action(new Action<OverhaulElectrolyzer>(){
+            private final Map<BlockPos, Block> previousCasing = new HashMap<>();
+
+            @Override
+            protected void doApply(OverhaulElectrolyzer multiblock, boolean allowUndo){
+                Set<BlockPos> columns = new HashSet<>();
+                multiblock.editedElectrodeColumns = columns;
+                try{
+                    action.apply(multiblock, allowUndo);
+                }finally{
+                    multiblock.editedElectrodeColumns = null;
+                }
+                previousCasing.clear();
+                multiblock.updateTerminals(columns, allowUndo?previousCasing:null);
+            }
+            @Override
+            protected void doUndo(OverhaulElectrolyzer multiblock){
+                previousCasing.forEach(multiblock::setBlockExact);
+                action.undo(multiblock);
+            }
+            @Override
+            public void getAffectedBlocks(OverhaulElectrolyzer multiblock, ArrayList<AbstractBlock> blocks){
+                // Electrode and terminal changes affect the whole electrolyzer.
+            }
+        }, calculate, allowUndo);
+    }
+    private static boolean isElectrode(Block block){
+        return block!=null&&(block.template.anode!=null||block.template.cathode!=null);
+    }
+    private static boolean isTerminal(Block block){
+        return block!=null&&(block.template.anodeTerminal!=null||block.template.cathodeTerminal!=null);
+    }
+    private void updateTerminals(Set<BlockPos> columns, Map<BlockPos, Block> previousCasing){
+        if(columns.isEmpty()||getSpecificConfiguration()==null)return;
+        BlockElement anodeTerminal = null, cathodeTerminal = null, casing = null, window = null;
+        for(BlockElement template : getSpecificConfiguration().blocks){
+            if(template.anodeTerminal!=null)anodeTerminal = template;
+            if(template.cathodeTerminal!=null)cathodeTerminal = template;
+            if(isPlainCasing(template)){
+                if(template.casing.edge)casing = template;
+                else window = template;
+            }
+        }
+        for(BlockPos bottom : columns){
+            BlockPos top = bottom.offset(0, getExternalHeight()-1, 0);
+            Block electrode = null;
+            for(int y = 1; y<=getInternalHeight(); y++){
+                Block block = getBlock(bottom.offset(0, y, 0));
+                if(isElectrode(block)){
+                    electrode = block;
+                    break;
+                }
+            }
+            BlockElement replacement;
+            if(electrode==null){
+                replacement = window==null?casing:window;
+            }else{
+                replacement = electrode.template.cathode!=null?cathodeTerminal:anodeTerminal;
+                if(replacement==null)continue;
+            }
+            for(BlockPos pos : new BlockPos[]{bottom, top}){
+                Block old = getBlock(pos);
+                if(electrode==null&&!isTerminal(old))continue;
+                if(old!=null&&old.template==replacement)continue;
+                if(previousCasing!=null)previousCasing.put(pos, old);
+                setBlockExact(pos, replacement==null?null:new Block(getConfiguration(), pos, replacement));
+            }
+        }
     }
     @Override
     public void getEditorSpaces(ArrayList<EditorSpace<Block>> editorSpaces){
