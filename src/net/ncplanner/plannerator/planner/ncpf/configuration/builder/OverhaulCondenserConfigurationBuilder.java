@@ -45,7 +45,7 @@ public class OverhaulCondenserConfigurationBuilder extends ConfigurationBuilder<
         def.inputs.add(new NCPFElementStack(inDef, inputAmount));
         def.outputs.add(new NCPFElementStack(outDef, outputAmount));
         recipe.definition = def;
-        recipe.names.displayName = inputName;
+        recipe.names.displayName = inputName+" -> "+outputName;
         if(inputTexture!=null)recipe.texture.texture = TextureManager.getImage(inputTexture);
         recipe.stats.coolingRequired = coolingRequired;
         recipe.stats.inputTemperature = inputTemp;

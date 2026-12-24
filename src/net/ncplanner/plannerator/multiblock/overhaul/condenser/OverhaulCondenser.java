@@ -40,6 +40,7 @@ import net.ncplanner.plannerator.planner.ncpf.configuration.overhaulCondenser.Bl
 import net.ncplanner.plannerator.planner.ncpf.configuration.overhaulCondenser.CondenserRecipe;
 import net.ncplanner.plannerator.planner.ncpf.configuration.overhaulCondenser.DissipationFluid;
 import net.ncplanner.plannerator.planner.ncpf.design.OverhaulCondenserDesign;
+import net.ncplanner.plannerator.planner.ncpf.module.GlobalElementsModule;
 import net.ncplanner.plannerator.planner.ncpf.module.configuration.settings.OverhaulCondenserSettingsModule;
 @RegisterWith(module = OverhaulModule.class)
 public class OverhaulCondenser extends CuboidalMultiblock<Block>{
@@ -552,8 +553,8 @@ public class OverhaulCondenser extends CuboidalMultiblock<Block>{
         if(dissipationFluid!=null&&dissipationFluid.stats!=null){
             sb.append(" (").append(dissipationFluid.stats.temperature).append(" K)");
         }
-        sb.append("\nTotal Cooling Rate: ").append(MathUtil.round(totalCoolingRate, 2)).append(" H/t");
-        sb.append("\nTotal Throughput: ").append(MathUtil.round(totalInputRate, 2)).append(" -> ").append(MathUtil.round(totalOutputRate, 2)).append(" mB/t");
+        sb.append("\nTotal Cooling Rate: ").append(fmt(totalCoolingRate)).append(" H/t");
+        sb.append("\nTotal Throughput: ").append(fmt(totalInputRate)).append(" -> ").append(fmt(totalOutputRate)).append(" mB/t");
         double usefulPct = totalTubes>0?(double)totalUsefulTubes/totalTubes:0;
         sb.append("\nUseful Tubes: ").append(totalUsefulTubes).append("/").append(totalTubes)
           .append(" (").append(MathUtil.percent(usefulPct, 1)).append(")");
@@ -563,7 +564,7 @@ public class OverhaulCondenser extends CuboidalMultiblock<Block>{
             Map<String, TubeNetwork> groupSamples = new LinkedHashMap<>();
             for(TubeNetwork net : networks){
                 if(!net.valid||net.recipe==null)continue;
-                String key = net.recipe.getDisplayName()+"|"
+                String key = formatRecipeName(net.recipe)+"|"
                         +MathUtil.round(net.totalHeatTransferCoefficient, 2)+"|"
                         +MathUtil.round(net.deltaT, 2)+"|"
                         +MathUtil.round(net.directionMultiplier, 3)+"|"
@@ -579,16 +580,16 @@ public class OverhaulCondenser extends CuboidalMultiblock<Block>{
                     double netPct = net.tubes.isEmpty()?0:(double)net.usefulTubeCount/net.tubes.size();
                     sb.append("\n");
                     if(count>1)sb.append(count).append(" similar networks:\n");
-                    sb.append(net.recipe.getDisplayName()).append(": ")
-                      .append(MathUtil.round(net.inputRate, 2)).append(" -> ")
-                      .append(MathUtil.round(net.outputRate, 2)).append(" mB/t");
-                    sb.append("\nHeat Transfer: ").append(MathUtil.round(net.totalHeatTransferCoefficient, 2))
-                      .append(" H/K/t   Mean Temp Diff: ").append(MathUtil.round(net.deltaT, 1)).append(" K");
+                    sb.append(formatRecipeName(net.recipe))
+                      .append(" (").append(fmt(net.inputRate)).append(" -> ")
+                      .append(fmt(net.outputRate)).append(" mB/t)");
+                    sb.append("\nHeat Transfer: ").append(fmt(net.totalHeatTransferCoefficient)).append(" H/K/t");
+                    sb.append("\nMean Temp Diff: ").append(fmt(net.deltaT)).append(" K");
                     if(Math.abs(net.directionMultiplier-1.0)>1e-4){
-                        sb.append("   Flow Mult: ").append(MathUtil.round(net.directionMultiplier, 2)).append("x");
+                        sb.append("\nFlow Mult: ").append(MathUtil.round(net.directionMultiplier, 2)).append("x");
                     }
-                    sb.append("\nCooling Rate: ").append(MathUtil.round(net.heatTransferRate, 2))
-                      .append(" H/t   Useful Tubes: ").append(net.usefulTubeCount).append("/").append(net.tubes.size())
+                    sb.append("\nCooling Rate: ").append(fmt(net.heatTransferRate)).append(" H/t");
+                    sb.append("\nUseful Tubes: ").append(net.usefulTubeCount).append("/").append(net.tubes.size())
                       .append(" (").append(MathUtil.percent(netPct, 1)).append(")");
                 }
             }
@@ -596,6 +597,37 @@ public class OverhaulCondenser extends CuboidalMultiblock<Block>{
         sb.append(getModuleTooltip());
         text.addText(sb.toString(), Core.theme.getTooltipTextColor());
         return text;
+    }
+    private String formatRecipeName(CondenserRecipe recipe){
+        if(recipe==null)return "No Recipe";
+        String name = recipe.getDisplayName();
+        if(name!=null&&name.contains("->"))return name;
+        if(recipe.getRecipeDefinition()!=null&&!recipe.getRecipeDefinition().outputs.isEmpty()){
+            NCPFElementStack out = recipe.getRecipeDefinition().outputs.iterator().next();
+            if(out!=null&&out.definition!=null){
+                String outName = null;
+                OverhaulCondenserConfiguration conf = getSpecificConfiguration();
+                if(conf!=null){
+                    GlobalElementsModule global = conf.getModule(GlobalElementsModule::new);
+                    if(global!=null){
+                        for(NCPFElement el : global.elements){
+                            if(el.definition!=null&&el.definition.matches(out.definition)){
+                                outName = el.getDisplayName();
+                                break;
+                            }
+                        }
+                    }
+                }
+                if(outName==null||outName.isEmpty())outName = out.definition.toString();
+                return (name==null?"":name)+" -> "+outName;
+            }
+        }
+        return name==null?"":name;
+    }
+    private static String fmt(double v){
+        double r = Math.round(v*10.0)/10.0;
+        if(Math.abs(r-Math.rint(r))<1e-9)return Long.toString((long)Math.rint(r));
+        return Double.toString(r);
     }
     @Override
     public boolean validate(){
