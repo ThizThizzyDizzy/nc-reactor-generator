@@ -50,6 +50,10 @@ public class OverhaulCondenser extends CuboidalMultiblock<Block>{
     public int numControllers, missingCasings, totalTubes, totalUsefulTubes;
     public int shellInletCount, shellOutletCount;
     public int shellCapacity;
+    /**
+     * Shell dissipation fluid tank fill fraction in [0, 1]; defaults to 1.0 (steady-state full shell) when unlinked.
+     */
+    public double shellFillLevel = 1.0;
     public double totalCoolingRate, totalInputRate, totalOutputRate;
     public boolean structureValid;
     public final List<String> errors = new CopyOnWriteArrayList<>();
@@ -372,8 +376,8 @@ public class OverhaulCondenser extends CuboidalMultiblock<Block>{
                     double dirMult = Math.max(0.0, 1.0+net.recipe.stats.flowDirectionBonus*s);
                     net.deltaT = deltaT;
                     net.directionMultiplier = dirMult;
-                    // Steady-state full shell tank => f = 1.0
-                    net.heatTransferRate = deltaT*dirMult*1.0*net.totalHeatTransferCoefficient;
+                    double fill = Math.max(0.0, Math.min(1.0, shellFillLevel));
+                    net.heatTransferRate = deltaT*dirMult*fill*net.totalHeatTransferCoefficient;
                     double coolingReq = net.recipe.stats.coolingRequired;
                     if(coolingReq>0){
                         net.batchesPerTick = net.heatTransferRate/coolingReq;
