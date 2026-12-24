@@ -1,8 +1,19 @@
 package net.ncplanner.plannerator.planner.graph;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Color;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
+import net.ncplanner.plannerator.ncpf.NCPFElement;
+import net.ncplanner.plannerator.ncpf.NCPFElementStack;
+import net.ncplanner.plannerator.ncpf.configuration.NCPFConfiguration;
 import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
+import net.ncplanner.plannerator.ncpf.element.NCPFLegacyItemElement;
+import net.ncplanner.plannerator.ncpf.element.NCPFListElement;
+import net.ncplanner.plannerator.ncpf.element.NCPFOredictElement;
+import net.ncplanner.plannerator.ncpf.element.NCPFRecipeElement;
+import net.ncplanner.plannerator.ncpf.element.NCPFStackListElement;
+import net.ncplanner.plannerator.planner.Core;
+import net.ncplanner.plannerator.planner.ncpf.module.TagsModule;
 public class NodePort{
+    public static final NCPFElementDefinition RF_RESOURCE = new NCPFRecipeElement("ncpf:rf");
     public enum Direction{
         INPUT,
         OUTPUT
@@ -66,14 +77,59 @@ public class NodePort{
     public boolean canConnectTo(NodePort other){
         if(other==null||!this.connectable||!other.connectable||this.direction==other.direction)return false;
         if(!this.unit.equals(other.unit))return false;
+        if("RF/t".equals(this.unit))return true;
         if(this.resource==null||other.resource==null)return false;
-        if(this.resource.matches(other.resource)||other.resource.matches(this.resource))return true;
-        String a = this.resource.getName();
-        String b = other.resource.getName();
-        return a!=null&&b!=null&&a.equalsIgnoreCase(b);
+        return resourcesMatch(this.resource, other.resource);
+    }
+    public static boolean resourcesMatch(NCPFElementDefinition a, NCPFElementDefinition b){
+        if(a==null||b==null)return false;
+        if(a.matches(b)||b.matches(a))return true;
+        if(a instanceof NCPFListElement){
+            for(NCPFElementDefinition sub : ((NCPFListElement)a).elements){
+                if(resourcesMatch(sub, b))return true;
+            }
+        }
+        if(b instanceof NCPFListElement){
+            for(NCPFElementDefinition sub : ((NCPFListElement)b).elements){
+                if(resourcesMatch(a, sub))return true;
+            }
+        }
+        if(a instanceof NCPFStackListElement){
+            for(NCPFElementStack sub : ((NCPFStackListElement)a).elements){
+                if(resourcesMatch(sub.definition, b))return true;
+            }
+        }
+        if(b instanceof NCPFStackListElement){
+            for(NCPFElementStack sub : ((NCPFStackListElement)b).elements){
+                if(resourcesMatch(a, sub.definition))return true;
+            }
+        }
+        if(a instanceof NCPFOredictElement&&matchesOredictTag(((NCPFOredictElement)a).oredict, b))return true;
+        if(b instanceof NCPFOredictElement&&matchesOredictTag(((NCPFOredictElement)b).oredict, a))return true;
+        if(a instanceof NCPFLegacyItemElement first&&b instanceof NCPFLegacyItemElement second
+                &&first.metadata!=null&&second.metadata!=null
+                &&first.metadata!=32767&&second.metadata!=32767
+                &&!first.metadata.equals(second.metadata))return false;
+        String na = a.getName();
+        String nb = b.getName();
+        return na!=null&&nb!=null&&na.equalsIgnoreCase(nb);
+    }
+    private static boolean matchesOredictTag(String oredict, NCPFElementDefinition def){
+        if(oredict==null||oredict.isEmpty()||def==null||Core.project==null)return false;
+        for(NCPFConfiguration cfg : Core.project.conglomeration.configurations.values()){
+            NCPFElement elem = cfg.tryFindElementDetails(def);
+            if(elem!=null){
+                TagsModule tags = elem.getModule(TagsModule::new);
+                if(tags!=null&&tags.tags!=null&&tags.tags.contains(oredict))return true;
+            }
+        }
+        return false;
     }
     public double getSaturation(){
-        if(rate<=0)return actualRate>0?1.0:0.0;
+        if(rate<=0){
+            if("RF/t".equals(unit)&&status==Status.OK)return 1.0;
+            return actualRate>0?1.0:0.0;
+        }
         return Math.max(0.0, actualRate/rate);
     }
     /**
@@ -89,8 +145,62 @@ public class NodePort{
         return getSaturation();
     }
     public String formatRate(double value){
+        double abs = Math.abs(value);
+        if(abs<1e-9)return "0";
+        if(abs<0.001)return trimZeros(String.format("%.5f", value));
+        if(abs<0.1)return trimZeros(String.format("%.4f", value));
+        if(abs<10&&Math.abs(value-Math.round(value))>=0.005)return trimZeros(String.format("%.2f", value));
         if(Math.abs(value-Math.round(value))<0.05)return String.format("%,d", Math.round(value));
         return String.format("%,.1f", value);
+    }
+    /**
+     * Formats a rate with the shortest time unit (/t, /s, /m, /h) that makes the value >= 1
+     * (keeping RF/t unchanged).
+     */
+    public String formatRateWithUnit(double value){
+        return formatAdaptive(value, unit);
+    }
+    /**
+     * Formats a pair of rates (e.g. actual / nominal) sharing the shortest time unit
+     * (/t, /s, /m, /h) that makes the reference rate >= 1.
+     */
+    public String formatRatePairWithUnit(double a, double b){
+        if(unit==null||!unit.endsWith("/t")||"RF/t".equals(unit)){
+            return formatRate(a)+" / "+formatRate(b)+(unit!=null&&!unit.isEmpty()?" "+unit:"");
+        }
+        String base = unit.substring(0, unit.length()-2);
+        double ref = Math.max(Math.abs(a), Math.abs(b));
+        double mult = chooseTimeMultiplier(ref);
+        String suffix = timeSuffix(mult);
+        return formatRate(a*mult)+" / "+formatRate(b*mult)+" "+base+suffix;
+    }
+    public String formatAdaptive(double value, String u){
+        if(u==null||!u.endsWith("/t")||"RF/t".equals(u)){
+            return formatRate(value)+(u!=null&&!u.isEmpty()?" "+u:"");
+        }
+        String base = u.substring(0, u.length()-2);
+        double mult = chooseTimeMultiplier(Math.abs(value));
+        String suffix = timeSuffix(mult);
+        return formatRate(value*mult)+" "+base+suffix;
+    }
+    private static double chooseTimeMultiplier(double absPerTick){
+        if(absPerTick<=1e-12||absPerTick>=1.0)return 1.0;
+        if(absPerTick*20.0>=1.0)return 20.0;
+        if(absPerTick*1200.0>=1.0)return 1200.0;
+        return 72000.0;
+    }
+    private static String timeSuffix(double mult){
+        if(mult==1.0)return "/t";
+        if(mult==20.0)return "/s";
+        if(mult==1200.0)return "/m";
+        return "/h";
+    }
+    private static String trimZeros(String s){
+        if(!s.contains("."))return s;
+        int end = s.length();
+        while(end>0&&s.charAt(end-1)=='0')end--;
+        if(end>0&&s.charAt(end-1)=='.')end--;
+        return s.substring(0, end);
     }
     public static Color computeTextureColor(Image img){
         if(img==null)return null;

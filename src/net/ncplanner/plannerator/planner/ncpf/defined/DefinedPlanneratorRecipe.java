@@ -36,7 +36,8 @@ public class DefinedPlanneratorRecipe<DefinedBlock extends BlockRecipesElement, 
         get.apply(defined).forEach((recipe)->recipe.setReferences(lst, soft));
         NCPFRecipePortsModule<DefinedBlock> ports = getPorts.get();
         if(ports!=null){
-            if(ports.input!=null)set.accept(ports.input.block, get.apply(defined));
+            if(ports.input!=null&&ports.input.block!=null)set.accept(ports.input.block, get.apply(defined));
+            if(ports.output!=null&&ports.output.block!=null)set.accept(ports.output.block, get.apply(defined));
         }
     }
     public void convertToObject(DefinedBlock defined, NCPFObject ncpf){

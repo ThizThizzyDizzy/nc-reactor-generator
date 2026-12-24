@@ -9,8 +9,10 @@ import net.ncplanner.plannerator.ncpf.NCPFAddon;
 import net.ncplanner.plannerator.ncpf.NCPFConfigurationContainer;
 import net.ncplanner.plannerator.ncpf.NCPFDesign;
 import net.ncplanner.plannerator.ncpf.NCPFFile;
+import net.ncplanner.plannerator.ncpf.NCPFModuleContainer;
 import net.ncplanner.plannerator.ncpf.configuration.NCPFConfiguration;
 import net.ncplanner.plannerator.ncpf.io.NCPFObject;
+import net.ncplanner.plannerator.ncpf.module.NCPFMachineRecipesModule;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.ncpf.design.OverhaulTurbineDesign;
 import net.ncplanner.plannerator.planner.ncpf.module.MetadataModule;
@@ -20,6 +22,7 @@ public class Project extends NCPFFile{
     public MetadataModule metadata = new MetadataModule();
     public List<Addon> addons = new ArrayList<>();
     public List<Design> designs = new ArrayList<>();
+    public NCPFModuleContainer conglomeratedModules = new NCPFModuleContainer();
     @Override
     public void postConvertFromObject(NCPFObject ncpf){
         addons = copyList(super.addons, Addon::new);
@@ -55,6 +58,13 @@ public class Project extends NCPFFile{
             }
         }
         conglomeration.setReferences(false);
+        conglomeratedModules = modules.copyTo(NCPFModuleContainer::new);
+        for(Addon addon : addons){
+            conglomeratedModules.conglomerate(addon.modules.copyTo(NCPFModuleContainer::new));
+        }
+    }
+    public NCPFMachineRecipesModule getMachineRecipes(){
+        return conglomeratedModules.getModule(NCPFMachineRecipesModule::new);
     }
     public <T extends NCPFConfiguration> T getConfiguration(Supplier<T> config){
         return conglomeration.getConfiguration(config);
@@ -87,6 +97,9 @@ public class Project extends NCPFFile{
         }
         conglomeration.makePartial(designs);
         configuration = conglomeration;
+        // Graph nodes store recipe indices into the combined machine catalog.
+        NCPFMachineRecipesModule machineRecipes = getMachineRecipes();
+        if(machineRecipes!=null)setModule(machineRecipes.copyTo(NCPFMachineRecipesModule::new));
         addons.clear();
     }
     public String getConfigName(){
