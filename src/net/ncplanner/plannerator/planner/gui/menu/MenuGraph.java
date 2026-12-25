@@ -2,12 +2,14 @@ package net.ncplanner.plannerator.planner.gui.menu;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Color;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
@@ -18,6 +20,7 @@ import net.ncplanner.plannerator.ncpf.NCPFElementStack;
 import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
 import net.ncplanner.plannerator.ncpf.module.NCPFMachineRecipesModule;
 import net.ncplanner.plannerator.planner.Core;
+import net.ncplanner.plannerator.planner.Task;
 import net.ncplanner.plannerator.planner.graph.GraphHistory;
 import net.ncplanner.plannerator.planner.graph.GraphLink;
 import net.ncplanner.plannerator.planner.graph.GraphNode;
@@ -40,6 +43,7 @@ import net.ncplanner.plannerator.planner.gui.menu.component.Button;
 import net.ncplanner.plannerator.planner.gui.menu.component.IconButton;
 import net.ncplanner.plannerator.planner.gui.menu.component.Label;
 import net.ncplanner.plannerator.planner.gui.menu.component.OptionButton;
+import net.ncplanner.plannerator.planner.gui.menu.component.ProgressBar;
 import net.ncplanner.plannerator.planner.gui.menu.component.SingleColumnList;
 import net.ncplanner.plannerator.planner.gui.menu.component.TextBox;
 import net.ncplanner.plannerator.planner.gui.menu.component.ToggleBox;
@@ -86,6 +90,7 @@ public class MenuGraph extends Menu{
     private final SingleColumnList paletteList;
     private final Component suggestionsPanel;
     private final SingleColumnList suggestionsList;
+    private final ProgressBar suggestionProgress;
     private final List<ToggleBox> suggestorToggles = new ArrayList<>();
     private final GraphCanvas canvas;
     public GraphNode selectedNode = null;
@@ -101,9 +106,9 @@ public class MenuGraph extends Menu{
         return t;
     });
     private final AtomicLong suggestionSeq = new AtomicLong(0);
-    private volatile List<GraphSuggestion> pendingSuggestions = null;
-    private volatile long pendingSuggestionsSeq = -1;
-    private volatile boolean suggestionsCalculating = false;
+    private volatile Task suggestionTask = null;
+    private final ConcurrentLinkedQueue<GraphSuggestion> streamedSuggestions = new ConcurrentLinkedQueue<>();
+    private volatile boolean suggestionsDirty = false;
     private String selectedPaletteMachineId = null;
     private Multiblock draggingPaletteMultiblock = null;
     private String draggingMachineId = null;
@@ -209,6 +214,12 @@ public class MenuGraph extends Menu{
             suggestorToggles.add(tb);
         }
         this.suggestionsList = suggestionsPanel.add(new SingleColumnList(0, 0, 0, 0, 24));
+        this.suggestionProgress = suggestionsPanel.add(new ProgressBar(0.85f){
+            @Override
+            public Task getTask(){
+                return suggestionTask;
+            }
+        });
         tabMultiblocks.addAction(() -> {
             activePaletteTab = PaletteTab.MULTIBLOCKS;
             refreshPalette();
@@ -298,16 +309,16 @@ public class MenuGraph extends Menu{
     public void refreshSuggestions(){
         hoveredSuggestion = null;
         long seq = suggestionSeq.incrementAndGet();
-        pendingSuggestions = null;
-        pendingSuggestionsSeq = -1;
+        streamedSuggestions.clear();
+        suggestionsDirty = false;
+        suggestionTask = null;
+        activeSuggestions.clear();
+        suggestionsList.components.clear();
         for(int i = 0; i<suggestorManager.suggestors.size()&&i<suggestorToggles.size(); i++){
             suggestorToggles.get(i).isToggledOn = suggestorManager.suggestors.get(i).active;
         }
         if(!showSuggestionsPanel||!suggestorManager.hasActiveSuggestor()||graph.nodes.isEmpty()){
-            suggestionsCalculating = false;
-            activeSuggestions.clear();
             suggestionsToggle.text = "Suggestions";
-            suggestionsList.components.clear();
             if(showSuggestionsPanel){
                 String msg = !suggestorManager.hasActiveSuggestor()?"Enable a suggestor above":"No suggestions";
                 suggestionsList.add(new Label(0, 0, 0, 40, msg, true));
@@ -319,33 +330,63 @@ public class MenuGraph extends Menu{
         snapshot.nodes.addAll(graph.nodes);
         snapshot.links.addAll(graph.links);
         GraphNode selSnapshot = selectedNode;
-        suggestionsCalculating = true;
-        suggestionsToggle.text = "Suggestions (...)";
-        suggestionsList.components.clear();
-        suggestionsList.add(new Label(0, 0, 0, 40, "Calculating...", true));
+        List<GraphSuggestor> activeList = new ArrayList<>();
+        for(GraphSuggestor s : suggestorManager.suggestors){
+            if(s.active)activeList.add(s);
+        }
+        Task theTask = new Task("Suggestions");
+        Map<GraphSuggestor, Task> subtaskMap = new IdentityHashMap<>();
+        for(GraphSuggestor s : activeList){
+            subtaskMap.put(s, theTask.addSubtask(new Task(s.name)));
+        }
+        suggestionTask = theTask;
+        suggestionsToggle.text = "Suggestions";
         suggestionExecutor.submit(() -> {
             if(suggestionSeq.get()!=seq)return;
-            List<GraphSuggestion> computed = suggestorManager.generate(snapshot, selSnapshot);
-            if(suggestionSeq.get()!=seq)return;
-            pendingSuggestions = computed;
-            pendingSuggestionsSeq = seq;
-            suggestionsCalculating = false;
+            List<GraphNode> scope = suggestorManager.resolveScope(snapshot, selSnapshot);
+            for(GraphSuggestor s : activeList){
+                if(suggestionSeq.get()!=seq)return;
+                Task sub = subtaskMap.get(s);
+                s.generateSuggestions(snapshot, scope, suggestion -> {
+                    if(suggestionSeq.get()==seq&&suggestion!=null){
+                        streamedSuggestions.add(suggestion);
+                        suggestionsDirty = true;
+                    }
+                }, sub, () -> suggestionSeq.get()!=seq);
+                if(sub!=null)sub.finish();
+            }
+            if(suggestionSeq.get()==seq&&suggestionTask==theTask){
+                theTask.finish();
+                suggestionTask = null;
+                suggestionsDirty = true;
+            }
         });
     }
     private void applyPendingSuggestions(){
-        List<GraphSuggestion> ready = pendingSuggestions;
-        if(ready==null)return;
-        long seq = pendingSuggestionsSeq;
-        pendingSuggestions = null;
-        if(seq!=suggestionSeq.get())return;
-        hoveredSuggestion = null;
-        activeSuggestions.clear();
-        activeSuggestions.addAll(ready);
+        boolean changed = false;
+        GraphSuggestion next;
+        while((next = streamedSuggestions.poll())!=null){
+            activeSuggestions.add(next);
+            changed = true;
+        }
+        if(!changed&&!suggestionsDirty)return;
+        suggestionsDirty = false;
+        if(changed){
+            Collections.sort(activeSuggestions);
+            if(activeSuggestions.size()>40){
+                activeSuggestions.subList(40, activeSuggestions.size()).clear();
+            }
+        }
+        if(hoveredSuggestion!=null&&!activeSuggestions.contains(hoveredSuggestion)){
+            hoveredSuggestion = null;
+        }
         suggestionsToggle.text = activeSuggestions.isEmpty()?"Suggestions":("Suggestions ("+activeSuggestions.size()+")");
-        suggestionsList.components.clear();
         if(!showSuggestionsPanel)return;
+        suggestionsList.components.clear();
         if(activeSuggestions.isEmpty()){
-            suggestionsList.add(new Label(0, 0, 0, 40, "No suggestions", true));
+            if(suggestionTask==null){
+                suggestionsList.add(new Label(0, 0, 0, 40, "No suggestions", true));
+            }
             return;
         }
         for(GraphSuggestion s : activeSuggestions){
@@ -794,10 +835,15 @@ public class MenuGraph extends Menu{
                 tb.height = toggleH;
             }
             float sListTop = suggestorToggles.size()*toggleH;
-            suggestionsList.x = 2;
+            float progH = suggestionProgress.getTaskHeight();
+            suggestionProgress.x = sx;
+            suggestionProgress.width = progH>0?sw:0;
+            suggestionProgress.height = progH;
+            suggestionProgress.y = Math.max(sListTop, suggestionsPanel.height-progH);
+            suggestionsList.x = sx;
             suggestionsList.y = sListTop;
-            suggestionsList.width = suggW-2;
-            suggestionsList.height = Math.max(0, suggestionsPanel.height-sListTop);
+            suggestionsList.width = sw;
+            suggestionsList.height = Math.max(0, suggestionsPanel.height-sListTop-progH);
             for(Component c : suggestionsList.components){
                 c.width = suggestionsList.width-(suggestionsList.hasVertScrollbar()?suggestionsList.vertScrollbarWidth:0);
             }
@@ -806,6 +852,8 @@ public class MenuGraph extends Menu{
                 tb.width = 0;
                 tb.height = 0;
             }
+            suggestionProgress.width = 0;
+            suggestionProgress.height = 0;
             suggestionsList.width = 0;
             suggestionsList.height = 0;
         }
@@ -831,12 +879,15 @@ public class MenuGraph extends Menu{
                     &&globalMouseX<=canvas.x+canvas.width&&globalMouseY<=canvas.y+canvas.height;
             float gx, gy, gw, gh;
             if(overCanvas){
-                float wx = GraphNode.snapToGrid(canvas.toWorldX(globalMouseX-canvas.x)-GraphNode.GRID_SIZE*7);
-                float wy = GraphNode.snapToGrid(canvas.toWorldY(globalMouseY-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
-                gx = canvas.x+canvas.toScreenX(wx);
-                gy = canvas.y+canvas.toScreenY(wy);
-                gw = GraphNode.GRID_SIZE*14*canvas.zoom;
-                gh = (draggingResource!=null?GraphNode.GRID_SIZE*5:GraphNode.GRID_SIZE*8)*canvas.zoom;
+                float nodeW = GraphNode.GRID_SIZE*14;
+                float nodeH = draggingResource!=null?GraphNode.GRID_SIZE*5:GraphNode.GRID_SIZE*8;
+                float[] pos = canvas.clampPosition(null, nodeW, nodeH,
+                        canvas.toWorldX(globalMouseX-canvas.x)-nodeW/2f,
+                        canvas.toWorldY(globalMouseY-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
+                gx = canvas.x+canvas.toScreenX(pos[0]);
+                gy = canvas.y+canvas.toScreenY(pos[1]);
+                gw = nodeW*canvas.zoom;
+                gh = nodeH*canvas.zoom;
             }else{
                 gw = 200;
                 gh = 44;
@@ -907,8 +958,9 @@ public class MenuGraph extends Menu{
             if(overCanvas&&graph.findNode(mb)==null){
                 pushUndoSnapshot();
                 MultiblockGraphNode node = graph.addMultiblock(mb);
-                node.x = GraphNode.snapToGrid(canvas.toWorldX(x-canvas.x)-node.width/2f);
-                node.y = GraphNode.snapToGrid(canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
+                canvas.clampNodePosition(node,
+                        canvas.toWorldX(x-canvas.x)-node.width/2f,
+                        canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
                 selectedLink = null;
                 setSelectedNode(node);
                 Core.saved = false;
@@ -935,8 +987,9 @@ public class MenuGraph extends Menu{
             pushUndoSnapshot();
             MachineGraphNode node = graph.addMachine(mid, rIdx, rec);
             if(overCanvas){
-                node.x = GraphNode.snapToGrid(canvas.toWorldX(x-canvas.x)-node.width/2f);
-                node.y = GraphNode.snapToGrid(canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
+                canvas.clampNodePosition(node,
+                        canvas.toWorldX(x-canvas.x)-node.width/2f,
+                        canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
             }
             selectedLink = null;
             setSelectedNode(node);
@@ -955,8 +1008,9 @@ public class MenuGraph extends Menu{
                     ?graph.addTarget(entry.resource, entry.displayName, entry.unit, defaultAmt, ru)
                     :graph.addInput(entry.resource, entry.displayName, entry.unit, defaultAmt, ru);
             if(overCanvas){
-                node.x = GraphNode.snapToGrid(canvas.toWorldX(x-canvas.x)-node.width/2f);
-                node.y = GraphNode.snapToGrid(canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
+                canvas.clampNodePosition(node,
+                        canvas.toWorldX(x-canvas.x)-node.width/2f,
+                        canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
             }
             selectedLink = null;
             setSelectedNode(node);
@@ -1443,28 +1497,34 @@ public class MenuGraph extends Menu{
             float maxPanY = height-margin-minY*zoom;
             if(minPanY<=maxPanY)panY = Math.max(minPanY, Math.min(maxPanY, panY));
         }
-        private void clampNodePosition(GraphNode node, float targetX, float targetY){
-            float maxSpanW = Math.max(node.width+GRID*8, width/MIN_ZOOM);
-            float maxSpanH = Math.max(node.height+GRID*8, height/MIN_ZOOM);
-            if(graph.nodes.size()>1){
-                float otherMinX = Float.MAX_VALUE, otherMinY = Float.MAX_VALUE;
-                float otherMaxX = -Float.MAX_VALUE, otherMaxY = -Float.MAX_VALUE;
-                for(GraphNode other : graph.nodes){
-                    if(other==node)continue;
-                    otherMinX = Math.min(otherMinX, other.x);
-                    otherMinY = Math.min(otherMinY, other.y);
-                    otherMaxX = Math.max(otherMaxX, other.x+other.width);
-                    otherMaxY = Math.max(otherMaxY, other.y+other.height);
-                }
-                float minAllowedX = otherMaxX-maxSpanW;
-                float maxAllowedX = otherMinX+maxSpanW-node.width;
-                float minAllowedY = otherMaxY-maxSpanH;
-                float maxAllowedY = otherMinY+maxSpanH-node.height;
-                if(minAllowedX<=maxAllowedX)targetX = Math.max(minAllowedX, Math.min(maxAllowedX, targetX));
-                if(minAllowedY<=maxAllowedY)targetY = Math.max(minAllowedY, Math.min(maxAllowedY, targetY));
+        float[] clampPosition(GraphNode excludeNode, float nodeW, float nodeH, float targetX, float targetY){
+            float marginX = Math.max(GRID*32, width/MIN_ZOOM);
+            float marginY = Math.max(GRID*32, height/MIN_ZOOM);
+            float otherMinX = Float.MAX_VALUE, otherMinY = Float.MAX_VALUE;
+            float otherMaxX = -Float.MAX_VALUE, otherMaxY = -Float.MAX_VALUE;
+            boolean hasOther = false;
+            for(GraphNode other : graph.nodes){
+                if(other==excludeNode)continue;
+                hasOther = true;
+                otherMinX = Math.min(otherMinX, other.x);
+                otherMinY = Math.min(otherMinY, other.y);
+                otherMaxX = Math.max(otherMaxX, other.x+other.width);
+                otherMaxY = Math.max(otherMaxY, other.y+other.height);
             }
-            node.x = GraphNode.snapToGrid(targetX);
-            node.y = GraphNode.snapToGrid(targetY);
+            if(hasOther){
+                float minAllowedX = otherMinX-marginX-nodeW;
+                float maxAllowedX = otherMaxX+marginX;
+                float minAllowedY = otherMinY-marginY-nodeH;
+                float maxAllowedY = otherMaxY+marginY;
+                targetX = Math.max(minAllowedX, Math.min(maxAllowedX, targetX));
+                targetY = Math.max(minAllowedY, Math.min(maxAllowedY, targetY));
+            }
+            return new float[]{GraphNode.snapToGrid(targetX), GraphNode.snapToGrid(targetY)};
+        }
+        void clampNodePosition(GraphNode node, float targetX, float targetY){
+            float[] pos = clampPosition(node, node.width, node.height, targetX, targetY);
+            node.x = pos[0];
+            node.y = pos[1];
         }
         private float toScreenX(float wx){return wx*zoom+panX;}
         private float toScreenY(float wy){return wy*zoom+panY;}

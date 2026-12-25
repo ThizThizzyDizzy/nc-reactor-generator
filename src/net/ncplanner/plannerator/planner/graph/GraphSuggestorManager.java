@@ -8,12 +8,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.ncpf.NCPFElement;
 import net.ncplanner.plannerator.ncpf.NCPFElementStack;
 import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
 import net.ncplanner.plannerator.ncpf.module.NCPFMachineRecipesModule;
 import net.ncplanner.plannerator.planner.Core;
+import net.ncplanner.plannerator.planner.Task;
 /**
  * Manages built-in {@link GraphSuggestor}s for {@link ProcessingGraph}.
  * Scopes suggestions to the currently selected node, falling back to the whole graph when unselected.
@@ -40,7 +43,7 @@ public class GraphSuggestorManager{
                 :new ArrayList<>(graph.nodes);
         for(GraphSuggestor s : suggestors){
             if(s.active){
-                s.generateSuggestions(graph, scope, out);
+                s.generateSuggestions(graph, scope, out::add, null, () -> false);
             }
         }
         Collections.sort(out);
@@ -48,6 +51,12 @@ public class GraphSuggestorManager{
             return new ArrayList<>(out.subList(0, 40));
         }
         return out;
+    }
+    public List<GraphNode> resolveScope(ProcessingGraph graph, GraphNode selectedNode){
+        if(graph==null||graph.nodes.isEmpty())return Collections.emptyList();
+        return (selectedNode!=null&&graph.nodes.contains(selectedNode))
+                ?Collections.singletonList(selectedNode)
+                :new ArrayList<>(graph.nodes);
     }
     private static boolean hasIncomingFromInputNode(ProcessingGraph graph, GraphNode node, String portId){
         for(GraphLink l : graph.links){
@@ -132,8 +141,11 @@ public class GraphSuggestorManager{
             super("Add Links", "Connect unsatisfied inputs to existing matching outputs in the graph");
         }
         @Override
-        public void generateSuggestions(ProcessingGraph graph, List<GraphNode> scopedNodes, List<GraphSuggestion> out){
-            for(GraphNode dst : scopedNodes){
+        public void generateSuggestions(ProcessingGraph graph, List<GraphNode> scopedNodes, Consumer<GraphSuggestion> acceptor, Task task, BooleanSupplier cancelled){
+            int total = Math.max(1, scopedNodes.size());
+            for(int ni = 0; ni<scopedNodes.size(); ni++){
+                if(cancelled.getAsBoolean())return;
+                GraphNode dst = scopedNodes.get(ni);
                 for(NodePort inPort : dst.inputPorts){
                     if(!inPort.connectable)continue;
                     double deficit = getPortDeficit(dst, inPort);
@@ -157,11 +169,13 @@ public class GraphSuggestorManager{
                             });
                             s.highlightedNodes.add(src);
                             s.highlightedNodes.add(dst);
-                            out.add(s);
+                            acceptor.accept(s);
                         }
                     }
                 }
+                if(task!=null)task.progress = (double)(ni+1)/total;
             }
+            if(task!=null)task.finish();
         }
     }
     // 2. Machine Upgrades
@@ -170,13 +184,22 @@ public class GraphSuggestorManager{
             super("Machine Upgrades", "Adjust machine upgrades (preferring upgrades over extra machines) or input rates to match demand");
         }
         @Override
-        public void generateSuggestions(ProcessingGraph graph, List<GraphNode> scopedNodes, List<GraphSuggestion> out){
-            for(GraphNode n : scopedNodes){
+        public void generateSuggestions(ProcessingGraph graph, List<GraphNode> scopedNodes, Consumer<GraphSuggestion> acceptor, Task task, BooleanSupplier cancelled){
+            int total = Math.max(1, scopedNodes.size());
+            for(int ni = 0; ni<scopedNodes.size(); ni++){
+                if(cancelled.getAsBoolean())return;
+                GraphNode n = scopedNodes.get(ni);
                 if(n instanceof MachineGraphNode){
                     MachineGraphNode m = (MachineGraphNode)n;
-                    if(MachineGraphNode.getRecipeTime(m.recipe)<=0)continue;
+                    if(MachineGraphNode.getRecipeTime(m.recipe)<=0){
+                        if(task!=null)task.progress = (double)(ni+1)/total;
+                        continue;
+                    }
                     double reqCrafts = m.getDemandedCraftsPerTick();
-                    if(reqCrafts<=1e-12)continue;
+                    if(reqCrafts<=1e-12){
+                        if(task!=null)task.progress = (double)(ni+1)/total;
+                        continue;
+                    }
                     MachineGraphNode.MachineSizing opt = m.computeOptimalSizing(reqCrafts);
                     if(!opt.matches(m)){
                         String verb = m.supportsUpgrades()?"Upgrade ":"Scale ";
@@ -190,7 +213,7 @@ public class GraphSuggestorManager{
                             g.evaluate();
                         });
                         s.highlightedNodes.add(m);
-                        out.add(s);
+                        acceptor.accept(s);
                     }
                 }else if(n instanceof InputGraphNode){
                     InputGraphNode inNode = (InputGraphNode)n;
@@ -207,11 +230,13 @@ public class GraphSuggestorManager{
                                 g.evaluate();
                             });
                             s.highlightedNodes.add(inNode);
-                            out.add(s);
+                            acceptor.accept(s);
                         }
                     }
                 }
+                if(task!=null)task.progress = (double)(ni+1)/total;
             }
+            if(task!=null)task.finish();
         }
     }
     // 3. Add Machines (1-hop direct recipe / multiblock lookup with anti-loop filtering)
@@ -220,11 +245,24 @@ public class GraphSuggestorManager{
             super("Add Machines", "Suggests machines or multiblocks to produce missing inputs");
         }
         @Override
-        public void generateSuggestions(ProcessingGraph graph, List<GraphNode> scopedNodes, List<GraphSuggestion> out){
+        public void generateSuggestions(ProcessingGraph graph, List<GraphNode> scopedNodes, Consumer<GraphSuggestion> acceptor, Task task, BooleanSupplier cancelled){
             NCPFMachineRecipesModule mr = Core.project!=null?Core.project.getMachineRecipes():null;
+            int totalPorts = 0;
             for(GraphNode dst : scopedNodes){
+                for(NodePort inPort : dst.inputPorts){
+                    if(inPort.connectable&&getPortDeficit(dst, inPort)>1e-12&&!hasIncomingFromInputNode(graph, dst, inPort.id))totalPorts++;
+                }
+            }
+            if(totalPorts==0){
+                if(task!=null)task.finish();
+                return;
+            }
+            int donePorts = 0;
+            for(GraphNode dst : scopedNodes){
+                if(cancelled.getAsBoolean())return;
                 List<NCPFElementDefinition> downstreamRes = collectDownstreamResources(graph, dst);
                 for(NodePort inPort : dst.inputPorts){
+                    if(cancelled.getAsBoolean())return;
                     if(!inPort.connectable)continue;
                     double deficit = getPortDeficit(dst, inPort);
                     if(deficit<=1e-12)continue;
@@ -254,16 +292,23 @@ public class GraphSuggestorManager{
                                     s.previewGhostTitle = probe.getTitle();
                                     s.previewGhostX = pos[0];
                                     s.previewGhostY = pos[1];
-                                    out.add(s);
+                                    acceptor.accept(s);
                                     break;
                                 }
                             }
                         }
                     }
-                    if("RF/t".equals(inPort.unit)||mr==null||mr.machines.isEmpty())continue;
+                    if("RF/t".equals(inPort.unit)||mr==null||mr.machines.isEmpty()){
+                        donePorts++;
+                        if(task!=null)task.progress = (double)donePorts/totalPorts;
+                        continue;
+                    }
                     // Find matching machine recipes
                     List<RecipeCandidate> candidates = new ArrayList<>();
+                    int totalMachines = Math.max(1, mr.machines.size());
+                    int mDone = 0;
                     for(Map.Entry<String, NCPFMachineRecipesModule.MachineEntry> entry : mr.machines.entrySet()){
+                        if(cancelled.getAsBoolean())return;
                         String machineId = entry.getKey();
                         NCPFMachineRecipesModule.MachineEntry mEntry = entry.getValue();
                         List<NCPFElement> effRecipes = mr.getEffectiveRecipes(machineId);
@@ -308,6 +353,8 @@ public class GraphSuggestorManager{
                             score -= Math.min(6, ins.size());
                             candidates.add(new RecipeCandidate(machineId, rIdx, recipe, mEntry.getDisplayName(machineId), mEntry.getTexture(), matchOutIdx, matchOutAmt, score));
                         }
+                        mDone++;
+                        if(task!=null)task.progress = (donePorts+(double)mDone/totalMachines)/totalPorts;
                     }
                     candidates.sort((a, b) -> Integer.compare(b.score, a.score));
                     int limit = Math.min(candidates.size(), scopedNodes.size()==1?8:3);
@@ -344,10 +391,13 @@ public class GraphSuggestorManager{
                         s.previewGhostTitle = countPrefix+rc.machineName;
                         s.previewGhostX = pos[0];
                         s.previewGhostY = pos[1];
-                        out.add(s);
+                        acceptor.accept(s);
                     }
+                    donePorts++;
+                    if(task!=null)task.progress = (double)donePorts/totalPorts;
                 }
             }
+            if(task!=null)task.finish();
         }
     }
     private static class RecipeCandidate{
@@ -376,9 +426,15 @@ public class GraphSuggestorManager{
             super("Add Raw Inputs", "Attach a fixed-rate Input node to an unlinked port to cap supply or stop upstream expansion");
         }
         @Override
-        public void generateSuggestions(ProcessingGraph graph, List<GraphNode> scopedNodes, List<GraphSuggestion> out){
-            for(GraphNode dst : scopedNodes){
-                if(dst instanceof TargetGraphNode)continue;
+        public void generateSuggestions(ProcessingGraph graph, List<GraphNode> scopedNodes, Consumer<GraphSuggestion> acceptor, Task task, BooleanSupplier cancelled){
+            int total = Math.max(1, scopedNodes.size());
+            for(int ni = 0; ni<scopedNodes.size(); ni++){
+                if(cancelled.getAsBoolean())return;
+                GraphNode dst = scopedNodes.get(ni);
+                if(dst instanceof TargetGraphNode){
+                    if(task!=null)task.progress = (double)(ni+1)/total;
+                    continue;
+                }
                 for(NodePort inPort : dst.inputPorts){
                     if(!inPort.connectable||inPort.status!=NodePort.Status.UNLINKED)continue;
                     double ratePerTick = inPort.demandedRate>1e-12?inPort.demandedRate:inPort.rate;
@@ -403,9 +459,11 @@ public class GraphSuggestorManager{
                     s.previewGhostTitle = "Input: "+inPort.displayName;
                     s.previewGhostX = pos[0];
                     s.previewGhostY = pos[1];
-                    out.add(s);
+                    acceptor.accept(s);
                 }
+                if(task!=null)task.progress = (double)(ni+1)/total;
             }
+            if(task!=null)task.finish();
         }
     }
 }
