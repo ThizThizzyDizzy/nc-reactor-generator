@@ -66,8 +66,8 @@ public interface MultiblockIOAdapter<T extends Multiblock>{
         // Underhaul reuses Overhaul's item IDs with different metadata assignments.
         Collection<NCPFConfiguration> configs = container.configurations.values();
         if(!container.configurations.containsKey("nuclearcraft:underhaul_sfr")
-                ||configs.stream().noneMatch(cfg -> cfg.name.startsWith("nuclearcraft:overhaul_")))return configs;
-        return configs.stream().filter(cfg -> !cfg.name.equals("nuclearcraft:underhaul_sfr")).toList();
+                ||configs.stream().noneMatch(cfg -> cfg.name!=null&&cfg.name.startsWith("nuclearcraft:overhaul_")))return configs;
+        return configs.stream().filter(cfg -> !"nuclearcraft:underhaul_sfr".equals(cfg.name)).toList();
     }
     static Image findElementTexture(NCPFConfigurationContainer container, NCPFElementDefinition def, Image fallback){
         if(container!=null&&def!=null){

@@ -6,7 +6,7 @@ import java.util.List;
 public abstract class GraphSuggestor{
     public final String name;
     public final String description;
-    public boolean active = true;
+    public boolean active = false;
     public GraphSuggestor(String name, String description){
         this.name = name;
         this.description = description;

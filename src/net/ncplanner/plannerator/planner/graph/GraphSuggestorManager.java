@@ -26,9 +26,15 @@ public class GraphSuggestorManager{
         suggestors.add(new MachineUpgradesSuggestor());
         suggestors.add(new AddRawInputsSuggestor());
     }
+    public boolean hasActiveSuggestor(){
+        for(GraphSuggestor s : suggestors){
+            if(s.active)return true;
+        }
+        return false;
+    }
     public List<GraphSuggestion> generate(ProcessingGraph graph, GraphNode selectedNode){
         List<GraphSuggestion> out = new ArrayList<>();
-        if(graph==null||graph.nodes.isEmpty())return out;
+        if(graph==null||graph.nodes.isEmpty()||!hasActiveSuggestor())return out;
         List<GraphNode> scope = (selectedNode!=null&&graph.nodes.contains(selectedNode))
                 ?Collections.singletonList(selectedNode)
                 :new ArrayList<>(graph.nodes);
@@ -123,7 +129,7 @@ public class GraphSuggestorManager{
     // 1. Add Links
     private static class AddLinksSuggestor extends GraphSuggestor{
         AddLinksSuggestor(){
-            super("Add Links", "Connect unsatisfied inputs to existing nodes in the graph with available output");
+            super("Add Links", "Connect unsatisfied inputs to existing matching outputs in the graph");
         }
         @Override
         public void generateSuggestions(ProcessingGraph graph, List<GraphNode> scopedNodes, List<GraphSuggestion> out){
@@ -138,11 +144,15 @@ public class GraphSuggestorManager{
                             if(!outPort.canConnectTo(inPort))continue;
                             if(hasLinkBetween(graph, src, outPort.id, dst, inPort.id))continue;
                             double available = outPort.actualRate-outPort.usedRate;
-                            if(available<=1e-9)continue;
+                            // Skip multiblock outputs that have zero spare capacity; machines & inputs can be scaled up
+                            if(src instanceof MultiblockGraphNode&&available<=1e-9)continue;
+                            int prio = available>1e-9?102:98;
                             String title = "Link "+src.getTitle()+" -> "+dst.getTitle();
-                            String sub = outPort.displayName+" (+"+outPort.formatRateWithUnit(available)+" available)";
+                            String sub = available>1e-9
+                                    ?(outPort.displayName+" (+"+outPort.formatRateWithUnit(available)+" available)")
+                                    :(outPort.displayName+" (reuse existing)");
                             String tip = "Connect "+outPort.displayName+" from "+src.getTitle()+" to "+dst.getTitle();
-                            GraphSuggestion s = new GraphSuggestion(title, sub, tip, outPort.texture!=null?outPort.texture:src.getIcon(), 100, (g) -> {
+                            GraphSuggestion s = new GraphSuggestion(title, sub, tip, outPort.texture!=null?outPort.texture:src.getIcon(), prio, (g) -> {
                                 g.addLink(src, outPort.id, dst, inPort.id);
                             });
                             s.highlightedNodes.add(src);

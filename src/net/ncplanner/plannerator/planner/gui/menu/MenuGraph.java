@@ -8,6 +8,9 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.ncpf.NCPFElement;
@@ -92,6 +95,15 @@ public class MenuGraph extends Menu{
     private boolean showSuggestionsPanel = false;
     private final List<GraphSuggestion> activeSuggestions = new ArrayList<>();
     private GraphSuggestion hoveredSuggestion = null;
+    private final ExecutorService suggestionExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "GraphSuggestor-Worker");
+        t.setDaemon(true);
+        return t;
+    });
+    private final AtomicLong suggestionSeq = new AtomicLong(0);
+    private volatile List<GraphSuggestion> pendingSuggestions = null;
+    private volatile long pendingSuggestionsSeq = -1;
+    private volatile boolean suggestionsCalculating = false;
     private String selectedPaletteMachineId = null;
     private Multiblock draggingPaletteMultiblock = null;
     private String draggingMachineId = null;
@@ -273,14 +285,53 @@ public class MenuGraph extends Menu{
     }
     public void refreshSuggestions(){
         hoveredSuggestion = null;
-        activeSuggestions.clear();
-        activeSuggestions.addAll(suggestorManager.generate(graph, selectedNode));
-        suggestionsToggle.text = activeSuggestions.isEmpty()?"Suggestions":("Suggestions ("+activeSuggestions.size()+")");
-        suggestionsList.components.clear();
-        if(!showSuggestionsPanel)return;
+        long seq = suggestionSeq.incrementAndGet();
+        pendingSuggestions = null;
+        pendingSuggestionsSeq = -1;
         for(int i = 0; i<suggestorManager.suggestors.size()&&i<suggestorToggles.size(); i++){
             suggestorToggles.get(i).isToggledOn = suggestorManager.suggestors.get(i).active;
         }
+        if(!showSuggestionsPanel||!suggestorManager.hasActiveSuggestor()||graph.nodes.isEmpty()){
+            suggestionsCalculating = false;
+            activeSuggestions.clear();
+            suggestionsToggle.text = "Suggestions";
+            suggestionsList.components.clear();
+            if(showSuggestionsPanel){
+                String msg = !suggestorManager.hasActiveSuggestor()?"Enable a suggestor above":"No suggestions";
+                suggestionsList.add(new Label(0, 0, 0, 40, msg, true));
+            }
+            return;
+        }
+        // Snapshot graph structure on UI thread so background worker is 100% thread-safe
+        ProcessingGraph snapshot = new ProcessingGraph();
+        snapshot.nodes.addAll(graph.nodes);
+        snapshot.links.addAll(graph.links);
+        GraphNode selSnapshot = selectedNode;
+        suggestionsCalculating = true;
+        suggestionsToggle.text = "Suggestions (...)";
+        suggestionsList.components.clear();
+        suggestionsList.add(new Label(0, 0, 0, 40, "Calculating...", true));
+        suggestionExecutor.submit(() -> {
+            if(suggestionSeq.get()!=seq)return;
+            List<GraphSuggestion> computed = suggestorManager.generate(snapshot, selSnapshot);
+            if(suggestionSeq.get()!=seq)return;
+            pendingSuggestions = computed;
+            pendingSuggestionsSeq = seq;
+            suggestionsCalculating = false;
+        });
+    }
+    private void applyPendingSuggestions(){
+        List<GraphSuggestion> ready = pendingSuggestions;
+        if(ready==null)return;
+        long seq = pendingSuggestionsSeq;
+        pendingSuggestions = null;
+        if(seq!=suggestionSeq.get())return;
+        hoveredSuggestion = null;
+        activeSuggestions.clear();
+        activeSuggestions.addAll(ready);
+        suggestionsToggle.text = activeSuggestions.isEmpty()?"Suggestions":("Suggestions ("+activeSuggestions.size()+")");
+        suggestionsList.components.clear();
+        if(!showSuggestionsPanel)return;
         if(activeSuggestions.isEmpty()){
             suggestionsList.add(new Label(0, 0, 0, 40, "No suggestions", true));
             return;
@@ -350,7 +401,7 @@ public class MenuGraph extends Menu{
         String unit = MachineGraphNode.getUnitFor(st.definition);
         String dn = MultiblockIOAdapter.findElementDisplayName(Core.project!=null?Core.project.conglomeration:null, st.definition);
         if(dn==null||dn.isEmpty())dn = st.definition.getName();
-        String key = unit+"|"+dn.toLowerCase();
+        String key = unit+"|"+st.definition.toString().toLowerCase();
         if(!map.containsKey(key)){
             Image tex = MultiblockIOAdapter.findElementTexture(Core.project!=null?Core.project.conglomeration:null, st.definition, null);
             map.put(key, new ResourceCatalogEntry(st.definition, dn, unit, tex));
@@ -451,7 +502,7 @@ public class MenuGraph extends Menu{
         MenuDialog dialog = new MenuDialog(gui, this);
         boolean upgrades = mNode.supportsUpgrades();
         SingleColumnList list = new SingleColumnList(0, 0, 384, upgrades?192:64, 0);
-        TextBox countBox = list.add(new TextBox(0, 0, 384, 60, Integer.toString(mNode.machineCount), true, "Machine Count").setIntFilter(1, 10000));
+        TextBox countBox = list.add(new TextBox(0, 0, 384, 60, Integer.toString(mNode.machineCount), true, "Machine Count").setIntFilter(0, 10000));
         TextBox speedBox = upgrades?list.add(new TextBox(0, 0, 384, 60, Integer.toString(mNode.speedUpgrades), true, "Speed Upgrades (0-64)").setIntFilter(0, 64)):null;
         TextBox energyBox = upgrades?list.add(new TextBox(0, 0, 384, 60, Integer.toString(mNode.energyUpgrades), true, "Energy Upgrades (0-64)").setIntFilter(0, 64)):null;
         dialog.setContent(list);
@@ -566,6 +617,7 @@ public class MenuGraph extends Menu{
     }
     @Override
     public void render2d(double deltaTime){
+        applyPendingSuggestions();
         float topH = gui.getHeight()/16f;
         float sidebarW = Math.max(210, Math.min(276, gui.getWidth()*0.2f));
         float rightBtnW = Math.min(140, gui.getWidth()/9f);
@@ -1047,7 +1099,7 @@ public class MenuGraph extends Menu{
     private class ResourcePaletteItem extends Component{
         private final ResourceCatalogEntry entry;
         ResourcePaletteItem(ResourceCatalogEntry entry){
-            super(0, 0, 0, 44);
+            super(0, 0, 0, 36);
             this.entry = entry;
         }
         @Override
@@ -1059,17 +1111,18 @@ public class MenuGraph extends Menu{
             renderer.fillRect(x, y+height-1, x+width, y+height);
             float textLeft = x+8;
             if(entry.texture!=null){
-                float iconSize = height-12;
+                float iconSize = height-10;
                 float iconY = y+(height-iconSize)/2f;
                 renderer.setWhite();
-                renderer.drawImage(entry.texture, x+8, iconY, x+8+iconSize, iconY+iconSize);
-                textLeft = x+8+iconSize+8;
+                renderer.drawImage(entry.texture, x+6, iconY, x+6+iconSize, iconY+iconSize);
+                textLeft = x+6+iconSize+6;
             }
+            float maxW = Math.max(10, (x+width-6)-textLeft);
+            float desiredH = 18f;
+            float w = renderer.getStringWidth(entry.displayName, desiredH);
+            float th = (w>maxW&&w>0)?Math.max(10f, desiredH*(maxW/w)):desiredH;
             renderer.setColor(Core.theme.getComponentTextColor(0));
-            renderer.drawText(textLeft, y+5, x+width-8, y+23, entry.displayName);
-            renderer.setColor(Core.theme.getComponentTextColor(0), 0.72f);
-            String modeLbl = itemPaletteTargetMode?"Add as Target":"Add as Input";
-            renderer.drawText(textLeft, y+25, x+width-8, y+39, modeLbl+" ("+entry.unit+")");
+            renderer.drawText(textLeft, y+(height-th)/2f, x+width-6, y+(height+th)/2f, entry.displayName);
         }
         @Override
         public void onMouseButton(double mx, double my, int button, int action, int mods){
