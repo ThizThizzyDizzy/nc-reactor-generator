@@ -1,55 +1,141 @@
 package net.ncplanner.plannerator.planner.gui.menu;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Color;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.ncpf.NCPFElement;
+import net.ncplanner.plannerator.ncpf.NCPFElementStack;
+import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
 import net.ncplanner.plannerator.ncpf.module.NCPFMachineRecipesModule;
 import net.ncplanner.plannerator.planner.Core;
+import net.ncplanner.plannerator.planner.Task;
+import net.ncplanner.plannerator.planner.graph.GraphHistory;
 import net.ncplanner.plannerator.planner.graph.GraphLink;
 import net.ncplanner.plannerator.planner.graph.GraphNode;
+import net.ncplanner.plannerator.planner.graph.GraphSuggestion;
+import net.ncplanner.plannerator.planner.graph.GraphSuggestor;
+import net.ncplanner.plannerator.planner.graph.GraphSuggestorManager;
+import net.ncplanner.plannerator.planner.graph.InputGraphNode;
 import net.ncplanner.plannerator.planner.graph.MachineGraphNode;
 import net.ncplanner.plannerator.planner.graph.MultiblockGraphNode;
+import net.ncplanner.plannerator.planner.graph.MultiblockIOAdapter;
 import net.ncplanner.plannerator.planner.graph.NodeDiagnostic;
 import net.ncplanner.plannerator.planner.graph.NodePort;
 import net.ncplanner.plannerator.planner.graph.ProcessingGraph;
+import net.ncplanner.plannerator.planner.graph.RateUnit;
+import net.ncplanner.plannerator.planner.graph.TargetGraphNode;
 import net.ncplanner.plannerator.planner.gui.Component;
 import net.ncplanner.plannerator.planner.gui.GUI;
 import net.ncplanner.plannerator.planner.gui.Menu;
 import net.ncplanner.plannerator.planner.gui.menu.component.Button;
 import net.ncplanner.plannerator.planner.gui.menu.component.IconButton;
 import net.ncplanner.plannerator.planner.gui.menu.component.Label;
+import net.ncplanner.plannerator.planner.gui.menu.component.OptionButton;
+import net.ncplanner.plannerator.planner.gui.menu.component.ProgressBar;
 import net.ncplanner.plannerator.planner.gui.menu.component.SingleColumnList;
 import net.ncplanner.plannerator.planner.gui.menu.component.TextBox;
+import net.ncplanner.plannerator.planner.gui.menu.component.ToggleBox;
 import net.ncplanner.plannerator.planner.gui.menu.dialog.MenuDialog;
 import net.ncplanner.plannerator.planner.gui.menu.dialog.MenuInputDialog;
 import static org.lwjgl.glfw.GLFW.*;
 public class MenuGraph extends Menu{
+    private enum PaletteTab{
+        MULTIBLOCKS,
+        MACHINES,
+        ITEMS
+    }
     private final ProcessingGraph graph;
+    private final GraphHistory history = new GraphHistory();
+    private final GraphSuggestorManager suggestorManager = new GraphSuggestorManager();
     private final Button back = add(new Button("Back", true).setTooltip("Return to the main menu"));
+    private final Button undoBtn = add(new Button("Undo", false){
+        @Override
+        public void drawText(PlanneratorRenderer renderer, double deltaTime){
+            float tallness = height*3/2;
+            renderer.drawOval(x+width/2, y+height/2+tallness-height/16, width, tallness, height/8, 160, 151, 10);
+            renderer.drawRegularPolygon(x+width/4, y+height*.5625f, width/4, 3, -5);
+        }
+    }.setTooltip("Undo (Ctrl+"+(Core.invertUndoRedo?"Y":"Z")+")"));
+    private final Button redoBtn = add(new Button("Redo", false){
+        @Override
+        public void drawText(PlanneratorRenderer renderer, double deltaTime){
+            float tallness = height*3/2;
+            renderer.drawOval(x+width/2, y+height/2+tallness-height/16, width, tallness, height/8, 160, 150, 9);
+            renderer.drawRegularPolygon(x+width*3/4, y+height*.5625f, width/4, 3, 5);
+        }
+    }.setTooltip("Redo (Ctrl+"+(Core.invertUndoRedo?"Z":"Y")+")"));
+    private final Button suggestionsToggle = add(new Button("Suggestions", true).setTooltip("Toggle crafting & optimization suggestions drawer"));
     private final Button autoLayout = add(new Button("Auto Layout", true).setTooltip("Arrange nodes left-to-right by flow order"));
     private final Button recalculate = add(new Button("Recalculate", true).setTooltip("Recalculate all multiblocks and graph flows"));
     private final Component palettePanel;
     private final Button tabMultiblocks;
     private final Button tabMachines;
+    private final Button tabItems;
+    private final Button itemModeTargetBtn;
+    private final Button itemModeInputBtn;
     private final TextBox machineSearch;
     private final Button machineBackBtn;
     private final SingleColumnList paletteList;
+    private final Component suggestionsPanel;
+    private final SingleColumnList suggestionsList;
+    private final ProgressBar suggestionProgress;
+    private final List<ToggleBox> suggestorToggles = new ArrayList<>();
     private final GraphCanvas canvas;
     public GraphNode selectedNode = null;
     public GraphLink selectedLink = null;
-    private boolean showMachinesPalette = false;
+    private PaletteTab activePaletteTab = PaletteTab.MULTIBLOCKS;
+    private boolean itemPaletteTargetMode = true;
+    private boolean showSuggestionsPanel = false;
+    private final List<GraphSuggestion> activeSuggestions = new ArrayList<>();
+    private GraphSuggestion hoveredSuggestion = null;
+    private final ExecutorService suggestionExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "GraphSuggestor-Worker");
+        t.setDaemon(true);
+        return t;
+    });
+    private final AtomicLong suggestionSeq = new AtomicLong(0);
+    private volatile Task suggestionTask = null;
+    private final ConcurrentLinkedQueue<GraphSuggestion> streamedSuggestions = new ConcurrentLinkedQueue<>();
+    private volatile boolean suggestionsDirty = false;
     private String selectedPaletteMachineId = null;
     private Multiblock draggingPaletteMultiblock = null;
     private String draggingMachineId = null;
     private int draggingRecipeIndex = -1;
     private NCPFElement draggingRecipe = null;
+    private ResourceCatalogEntry draggingResource = null;
+    private boolean draggingResourceAsTarget = true;
     private double globalMouseX, globalMouseY;
     private boolean fitViewOnNextRender = false;
+    private List<ResourceCatalogEntry> cachedResourceCatalog = null;
+    private Map<String, List<String>> cachedRecipeSearchBlobs = null;
+    private String lastSearchText = "";
+    private static class ResourceCatalogEntry{
+        final NCPFElementDefinition resource;
+        final String displayName;
+        final String searchLower;
+        final String unit;
+        final Image texture;
+        ResourceCatalogEntry(NCPFElementDefinition resource, String displayName, String unit, Image texture){
+            this.resource = resource;
+            this.displayName = displayName;
+            this.unit = unit;
+            this.texture = texture;
+            String raw = resource!=null?resource.getName():"";
+            this.searchLower = (displayName+" "+raw).toLowerCase();
+        }
+    }
     public MenuGraph(GUI gui, Menu parent){
         super(gui, parent);
         this.graph = Core.graph;
@@ -74,23 +160,33 @@ public class MenuGraph extends Menu{
         });
         this.tabMultiblocks = palettePanel.add(new Button("Multiblocks", true));
         this.tabMachines = palettePanel.add(new Button("Machines", true));
+        this.tabItems = palettePanel.add(new Button("Items", true));
+        this.itemModeTargetBtn = palettePanel.add(new Button("Target", true).setTooltip("Create crafting Target nodes"));
+        this.itemModeInputBtn = palettePanel.add(new Button("Input", true).setTooltip("Create fixed-rate Input nodes"));
         this.machineSearch = palettePanel.add(new TextBox(0, 0, 0, 0, "", true, "Search"){
+            private void refreshIfChanged(){
+                String cur = text==null?"":text;
+                if(!cur.equals(lastSearchText)){
+                    lastSearchText = cur;
+                    refreshPalette();
+                }
+            }
             @Override
             public void onCharTyped(char c){
                 super.onCharTyped(c);
-                refreshPalette();
+                refreshIfChanged();
             }
             @Override
             public void onKeyEvent(int key, int scancode, int action, int mods){
                 super.onKeyEvent(key, scancode, action, mods);
-                refreshPalette();
+                refreshIfChanged();
             }
             @Override
             public void onMouseButton(double x, double y, int button, int action, int mods){
                 super.onMouseButton(x, y, button, action, mods);
                 if(button==GLFW_MOUSE_BUTTON_RIGHT&&action==GLFW_PRESS){
                     text = "";
-                    refreshPalette();
+                    refreshIfChanged();
                     palettePanel.focusedComponent = this;
                     isFocused = true;
                 }
@@ -98,12 +194,50 @@ public class MenuGraph extends Menu{
         });
         this.machineBackBtn = palettePanel.add(new Button("< All Machines", true));
         this.paletteList = palettePanel.add(new SingleColumnList(0, 0, 0, 0, 24));
+        this.suggestionsPanel = add(new Component(0, 0, 0, 0){
+            @Override
+            public void draw(double deltaTime){
+                if(!showSuggestionsPanel||width<=0)return;
+                PlanneratorRenderer renderer = new PlanneratorRenderer();
+                renderer.setColor(Core.theme.getSettingsSidebarColor());
+                renderer.fillRect(x, y, x+width, y+height);
+                renderer.setColor(Core.theme.getMultiblockDisplayBorderColor());
+                renderer.fillRect(x, y, x+2, y+height);
+            }
+        });
+        for(GraphSuggestor s : suggestorManager.suggestors){
+            ToggleBox tb = suggestionsPanel.add(new ToggleBox(s.name, s.active).setTooltip(s.description).allowSliding());
+            tb.onChange((active) -> {
+                s.active = active;
+                refreshSuggestions();
+            });
+            suggestorToggles.add(tb);
+        }
+        this.suggestionsList = suggestionsPanel.add(new SingleColumnList(0, 0, 0, 0, 24));
+        this.suggestionProgress = suggestionsPanel.add(new ProgressBar(0.85f){
+            @Override
+            public Task getTask(){
+                return suggestionTask;
+            }
+        });
         tabMultiblocks.addAction(() -> {
-            showMachinesPalette = false;
+            activePaletteTab = PaletteTab.MULTIBLOCKS;
             refreshPalette();
         });
         tabMachines.addAction(() -> {
-            showMachinesPalette = true;
+            activePaletteTab = PaletteTab.MACHINES;
+            refreshPalette();
+        });
+        tabItems.addAction(() -> {
+            activePaletteTab = PaletteTab.ITEMS;
+            refreshPalette();
+        });
+        itemModeTargetBtn.addAction(() -> {
+            itemPaletteTargetMode = true;
+            refreshPalette();
+        });
+        itemModeInputBtn.addAction(() -> {
+            itemPaletteTargetMode = false;
             refreshPalette();
         });
         machineBackBtn.addAction(() -> {
@@ -114,11 +248,19 @@ public class MenuGraph extends Menu{
         back.addAction(() -> {
             gui.open(new MenuTransition(gui, this, parent, MenuTransition.SplitTransitionX.slideOut(palettePanel.width/gui.getWidth()), 5));
         });
+        undoBtn.addAction(() -> performUndo());
+        redoBtn.addAction(() -> performRedo());
+        suggestionsToggle.addAction(() -> {
+            showSuggestionsPanel = !showSuggestionsPanel;
+            refreshSuggestions();
+        });
         autoLayout.addAction(() -> {
+            pushUndoSnapshot();
             graph.evaluate();
             graph.autoLayout();
             Core.saved = false;
             fitViewOnNextRender = true;
+            refreshSuggestions();
         });
         recalculate.addAction(() -> {
             for(GraphNode node : graph.nodes){
@@ -127,21 +269,251 @@ public class MenuGraph extends Menu{
                 }
             }
             graph.evaluate();
+            refreshSuggestions();
         });
+    }
+    private void pushUndoSnapshot(){
+        history.pushSnapshot(graph, Core.multiblocks);
+        updateUndoRedoButtons();
+    }
+    private void performUndo(){
+        if(history.undo(graph, Core.multiblocks)){
+            selectedNode = null;
+            selectedLink = null;
+            hoveredSuggestion = null;
+            Core.saved = false;
+            updateUndoRedoButtons();
+            refreshSuggestions();
+        }
+    }
+    private void performRedo(){
+        if(history.redo(graph, Core.multiblocks)){
+            selectedNode = null;
+            selectedLink = null;
+            hoveredSuggestion = null;
+            Core.saved = false;
+            updateUndoRedoButtons();
+            refreshSuggestions();
+        }
+    }
+    private void updateUndoRedoButtons(){
+        undoBtn.enabled = history.canUndo();
+        redoBtn.enabled = history.canRedo();
+    }
+    private void setSelectedNode(GraphNode node){
+        if(selectedNode!=node){
+            selectedNode = node;
+            refreshSuggestions();
+        }
+    }
+    public void refreshSuggestions(){
+        hoveredSuggestion = null;
+        long seq = suggestionSeq.incrementAndGet();
+        streamedSuggestions.clear();
+        suggestionsDirty = false;
+        suggestionTask = null;
+        activeSuggestions.clear();
+        suggestionsList.components.clear();
+        for(int i = 0; i<suggestorManager.suggestors.size()&&i<suggestorToggles.size(); i++){
+            suggestorToggles.get(i).isToggledOn = suggestorManager.suggestors.get(i).active;
+        }
+        if(!showSuggestionsPanel||!suggestorManager.hasActiveSuggestor()||graph.nodes.isEmpty()){
+            suggestionsToggle.text = "Suggestions";
+            if(showSuggestionsPanel){
+                String msg = !suggestorManager.hasActiveSuggestor()?"Enable a suggestor above":"No suggestions";
+                suggestionsList.add(new Label(0, 0, 0, 40, msg, true));
+            }
+            return;
+        }
+        // Snapshot graph structure on UI thread so background worker is 100% thread-safe
+        ProcessingGraph snapshot = new ProcessingGraph();
+        snapshot.nodes.addAll(graph.nodes);
+        snapshot.links.addAll(graph.links);
+        GraphNode selSnapshot = selectedNode;
+        List<GraphSuggestor> activeList = new ArrayList<>();
+        for(GraphSuggestor s : suggestorManager.suggestors){
+            if(s.active)activeList.add(s);
+        }
+        Task theTask = new Task("Suggestions");
+        Map<GraphSuggestor, Task> subtaskMap = new IdentityHashMap<>();
+        for(GraphSuggestor s : activeList){
+            subtaskMap.put(s, theTask.addSubtask(new Task(s.name)));
+        }
+        suggestionTask = theTask;
+        suggestionsToggle.text = "Suggestions";
+        suggestionExecutor.submit(() -> {
+            if(suggestionSeq.get()!=seq)return;
+            List<GraphNode> scope = suggestorManager.resolveScope(snapshot, selSnapshot);
+            for(GraphSuggestor s : activeList){
+                if(suggestionSeq.get()!=seq)return;
+                Task sub = subtaskMap.get(s);
+                s.generateSuggestions(snapshot, scope, suggestion -> {
+                    if(suggestionSeq.get()==seq&&suggestion!=null){
+                        streamedSuggestions.add(suggestion);
+                        suggestionsDirty = true;
+                    }
+                }, sub, () -> suggestionSeq.get()!=seq);
+                if(sub!=null)sub.finish();
+            }
+            if(suggestionSeq.get()==seq&&suggestionTask==theTask){
+                theTask.finish();
+                suggestionTask = null;
+                suggestionsDirty = true;
+            }
+        });
+    }
+    private void applyPendingSuggestions(){
+        boolean changed = false;
+        GraphSuggestion next;
+        while((next = streamedSuggestions.poll())!=null){
+            activeSuggestions.add(next);
+            changed = true;
+        }
+        if(!changed&&!suggestionsDirty)return;
+        suggestionsDirty = false;
+        if(changed){
+            Collections.sort(activeSuggestions);
+            if(activeSuggestions.size()>40){
+                activeSuggestions.subList(40, activeSuggestions.size()).clear();
+            }
+        }
+        if(hoveredSuggestion!=null&&!activeSuggestions.contains(hoveredSuggestion)){
+            hoveredSuggestion = null;
+        }
+        suggestionsToggle.text = activeSuggestions.isEmpty()?"Suggestions":("Suggestions ("+activeSuggestions.size()+")");
+        if(!showSuggestionsPanel)return;
+        suggestionsList.components.clear();
+        if(activeSuggestions.isEmpty()){
+            if(suggestionTask==null){
+                suggestionsList.add(new Label(0, 0, 0, 40, "No suggestions", true));
+            }
+            return;
+        }
+        for(GraphSuggestion s : activeSuggestions){
+            suggestionsList.add(new SuggestionListItem(s));
+        }
     }
     @Override
     public void onOpened(){
         super.onOpened();
+        cachedResourceCatalog = null;
+        cachedRecipeSearchBlobs = null;
+        lastSearchText = machineSearch.text==null?"":machineSearch.text;
+        history.clear();
+        updateUndoRedoButtons();
         graph.syncWithMultiblocks(Core.multiblocks);
         graph.evaluate();
         refreshPalette();
+        refreshSuggestions();
         if(!graph.nodes.isEmpty())fitViewOnNextRender = true;
+    }
+    private List<ResourceCatalogEntry> getResourceCatalog(){
+        if(cachedResourceCatalog!=null)return cachedResourceCatalog;
+        Map<String, ResourceCatalogEntry> map = new LinkedHashMap<>();
+        map.put("RF/t|RF Power", new ResourceCatalogEntry(NodePort.RF_RESOURCE, "RF Power", "RF/t", null));
+        if(Core.multiblocks!=null){
+            for(Multiblock mb : Core.multiblocks){
+                MultiblockGraphNode probe = new MultiblockGraphNode(mb);
+                probe.refreshPorts();
+                for(NodePort p : probe.inputPorts){
+                    if(p.connectable&&p.resource!=null&&!"RF/t".equals(p.unit)){
+                        String key = p.unit+"|"+p.displayName.toLowerCase();
+                        map.putIfAbsent(key, new ResourceCatalogEntry(p.resource, p.displayName, p.unit, p.texture));
+                    }
+                }
+                for(NodePort p : probe.outputPorts){
+                    if(p.connectable&&p.resource!=null&&!"RF/t".equals(p.unit)){
+                        String key = p.unit+"|"+p.displayName.toLowerCase();
+                        map.putIfAbsent(key, new ResourceCatalogEntry(p.resource, p.displayName, p.unit, p.texture));
+                    }
+                }
+            }
+        }
+        NCPFMachineRecipesModule mr = Core.project!=null?Core.project.getMachineRecipes():null;
+        if(mr!=null){
+            for(String machineId : mr.machines.keySet()){
+                for(NCPFElement recipe : mr.getEffectiveRecipes(machineId)){
+                    for(NCPFElementStack st : MachineGraphNode.getRecipeOutputs(recipe)){
+                        addStackToCatalog(map, st);
+                    }
+                    for(NCPFElementStack st : MachineGraphNode.getRecipeInputs(recipe)){
+                        addStackToCatalog(map, st);
+                    }
+                }
+            }
+        }
+        List<ResourceCatalogEntry> list = new ArrayList<>(map.values());
+        list.sort((a, b) -> {
+            if("RF/t".equals(a.unit)&&!"RF/t".equals(b.unit))return -1;
+            if(!"RF/t".equals(a.unit)&&"RF/t".equals(b.unit))return 1;
+            return a.displayName.compareToIgnoreCase(b.displayName);
+        });
+        cachedResourceCatalog = list;
+        return list;
+    }
+    private void addStackToCatalog(Map<String, ResourceCatalogEntry> map, NCPFElementStack st){
+        if(st==null||st.definition==null)return;
+        String unit = MachineGraphNode.getUnitFor(st.definition);
+        String key = unit+"|"+st.definition.toString().toLowerCase();
+        if(!map.containsKey(key)){
+            String dn = MultiblockIOAdapter.findElementDisplayName(Core.project!=null?Core.project.conglomeration:null, st.definition);
+            if(dn==null||dn.isEmpty())dn = st.definition.getName();
+            Image tex = MultiblockIOAdapter.findElementTexture(Core.project!=null?Core.project.conglomeration:null, st.definition, null);
+            map.put(key, new ResourceCatalogEntry(st.definition, dn, unit, tex));
+        }
+    }
+    private Map<String, List<String>> getRecipeSearchBlobs(NCPFMachineRecipesModule mr){
+        if(cachedRecipeSearchBlobs!=null)return cachedRecipeSearchBlobs;
+        Map<String, List<String>> index = new LinkedHashMap<>();
+        net.ncplanner.plannerator.ncpf.NCPFConfigurationContainer cong = Core.project!=null?Core.project.conglomeration:null;
+        for(Map.Entry<String, NCPFMachineRecipesModule.MachineEntry> e : mr.machines.entrySet()){
+            String machineId = e.getKey();
+            NCPFMachineRecipesModule.MachineEntry entry = e.getValue();
+            String mName = entry.getDisplayName(machineId);
+            List<NCPFElement> effRecipes = mr.getEffectiveRecipes(machineId);
+            List<String> blobs = new ArrayList<>(effRecipes.size());
+            for(NCPFElement recipe : effRecipes){
+                StringBuilder sb = new StringBuilder(128);
+                sb.append(MachineGraphNode.getRecipeDisplayName(recipe)).append(' ');
+                sb.append(mName).append(' ').append(machineId).append(' ');
+                for(NCPFElementStack st : MachineGraphNode.getRecipeInputs(recipe)){
+                    if(st!=null&&st.definition!=null){
+                        sb.append(MultiblockIOAdapter.findElementDisplayName(cong, st.definition)).append(' ');
+                        sb.append(st.definition.getName()).append(' ');
+                    }
+                }
+                for(NCPFElementStack st : MachineGraphNode.getRecipeOutputs(recipe)){
+                    if(st!=null&&st.definition!=null){
+                        sb.append(MultiblockIOAdapter.findElementDisplayName(cong, st.definition)).append(' ');
+                        sb.append(st.definition.getName()).append(' ');
+                    }
+                }
+                blobs.add(sb.toString().toLowerCase());
+            }
+            index.put(machineId, blobs);
+        }
+        cachedRecipeSearchBlobs = index;
+        return index;
     }
     private void refreshPalette(){
         paletteList.components.clear();
-        if(!showMachinesPalette){
+        if(activePaletteTab==PaletteTab.MULTIBLOCKS){
             for(Multiblock mb : Core.multiblocks){
                 paletteList.add(new PaletteItem(mb));
+            }
+            return;
+        }
+        String query = machineSearch.text==null?"":machineSearch.text.trim().toLowerCase();
+        if(activePaletteTab==PaletteTab.ITEMS){
+            List<ResourceCatalogEntry> catalog = getResourceCatalog();
+            int shown = 0;
+            for(ResourceCatalogEntry entry : catalog){
+                if(!query.isEmpty()&&!entry.searchLower.contains(query))continue;
+                paletteList.add(new ResourcePaletteItem(entry));
+                if(++shown>=200)break;
+            }
+            if(shown==0){
+                paletteList.add(new Label(0, 0, 0, 48, "No matching items", true));
             }
             return;
         }
@@ -150,16 +522,15 @@ public class MenuGraph extends Menu{
             paletteList.add(new Label(0, 0, 0, 48, "No machine recipes", true));
             return;
         }
-        String query = machineSearch.text==null?"":machineSearch.text.trim().toLowerCase();
         if(selectedPaletteMachineId!=null&&mr.machines.containsKey(selectedPaletteMachineId)){
-            NCPFMachineRecipesModule.MachineEntry entry = mr.machines.get(selectedPaletteMachineId);
-            for(int i = 0; i<entry.recipes.size(); i++){
-                NCPFElement recipe = entry.recipes.get(i);
-                if(!query.isEmpty()&&!recipeMatchesQuery(selectedPaletteMachineId, entry, recipe, query))continue;
-                paletteList.add(new MachineRecipePaletteItem(selectedPaletteMachineId, i, recipe, false));
+            List<NCPFElement> effRecipes = mr.getEffectiveRecipes(selectedPaletteMachineId);
+            List<String> blobs = query.isEmpty()?null:getRecipeSearchBlobs(mr).get(selectedPaletteMachineId);
+            for(int i = 0; i<effRecipes.size(); i++){
+                if(blobs!=null&&!blobs.get(i).contains(query))continue;
+                paletteList.add(new MachineRecipePaletteItem(selectedPaletteMachineId, i, effRecipes.get(i), false));
             }
         }else if(!query.isEmpty()){
-            // Search across all machines AND all recipes (name, inputs, outputs)
+            // Search across all machines AND all recipes using precomputed lowercase index
             int shown = 0;
             for(Map.Entry<String, NCPFMachineRecipesModule.MachineEntry> e : mr.machines.entrySet()){
                 String id = e.getKey();
@@ -169,13 +540,14 @@ public class MenuGraph extends Menu{
                     paletteList.add(new MachineCategoryPaletteItem(id, entry));
                 }
             }
+            Map<String, List<String>> blobIndex = getRecipeSearchBlobs(mr);
             for(Map.Entry<String, NCPFMachineRecipesModule.MachineEntry> e : mr.machines.entrySet()){
                 String id = e.getKey();
-                NCPFMachineRecipesModule.MachineEntry entry = e.getValue();
-                for(int i = 0; i<entry.recipes.size(); i++){
-                    NCPFElement recipe = entry.recipes.get(i);
-                    if(recipeMatchesQuery(id, entry, recipe, query)){
-                        paletteList.add(new MachineRecipePaletteItem(id, i, recipe, true));
+                List<NCPFElement> effRecipes = mr.getEffectiveRecipes(id);
+                List<String> blobs = blobIndex.get(id);
+                for(int i = 0; i<effRecipes.size(); i++){
+                    if(blobs!=null&&blobs.get(i).contains(query)){
+                        paletteList.add(new MachineRecipePaletteItem(id, i, effRecipes.get(i), true));
                         if(++shown>=150)break;
                     }
                 }
@@ -217,11 +589,12 @@ public class MenuGraph extends Menu{
         MenuDialog dialog = new MenuDialog(gui, this);
         boolean upgrades = mNode.supportsUpgrades();
         SingleColumnList list = new SingleColumnList(0, 0, 384, upgrades?192:64, 0);
-        TextBox countBox = list.add(new TextBox(0, 0, 384, 60, Integer.toString(mNode.machineCount), true, "Machine Count").setIntFilter(1, 10000));
+        TextBox countBox = list.add(new TextBox(0, 0, 384, 60, Integer.toString(mNode.machineCount), true, "Machine Count").setIntFilter(0, 10000));
         TextBox speedBox = upgrades?list.add(new TextBox(0, 0, 384, 60, Integer.toString(mNode.speedUpgrades), true, "Speed Upgrades (0-64)").setIntFilter(0, 64)):null;
         TextBox energyBox = upgrades?list.add(new TextBox(0, 0, 384, 60, Integer.toString(mNode.energyUpgrades), true, "Energy Upgrades (0-64)").setIntFilter(0, 64)):null;
         dialog.setContent(list);
         dialog.addButton("Apply", () -> {
+            pushUndoSnapshot();
             try{
                 int c = Integer.parseInt(countBox.text.trim());
                 if(c>0)mNode.machineCount = c;
@@ -235,6 +608,45 @@ public class MenuGraph extends Menu{
                 }catch(NumberFormatException ignored){}
             }
             graph.evaluate();
+            refreshSuggestions();
+            Core.saved = false;
+        }, true);
+        dialog.addButton("Cancel", true);
+        dialog.open();
+    }
+    private void openRateNodeConfigDialog(GraphNode node){
+        boolean isTarget = node instanceof TargetGraphNode;
+        boolean isInput = node instanceof InputGraphNode;
+        if(!isTarget&&!isInput)return;
+        String unit = isTarget?((TargetGraphNode)node).unit:((InputGraphNode)node).unit;
+        double curAmount = isTarget?((TargetGraphNode)node).targetAmount:((InputGraphNode)node).supplyAmount;
+        RateUnit curRateUnit = isTarget?((TargetGraphNode)node).rateUnit:((InputGraphNode)node).rateUnit;
+        boolean isRF = "RF/t".equals(unit);
+        MenuDialog dialog = new MenuDialog(gui, this);
+        SingleColumnList list = new SingleColumnList(0, 0, 384, isRF?64:128, 0);
+        String amountStr = Math.abs(curAmount-Math.round(curAmount))<1e-6?Long.toString(Math.round(curAmount)):Double.toString(curAmount);
+        TextBox amountBox = list.add(new TextBox(0, 0, 384, 60, amountStr, true, isTarget?"Target Rate":"Supply Rate").setDoubleFilter(0.0, 1e12));
+        OptionButton unitBtn = isRF?null:list.add(new OptionButton(0, 0, 384, 60, "Unit", true, curRateUnit.ordinal(),
+                RateUnit.PER_TICK.label, RateUnit.PER_SECOND.label, RateUnit.PER_MINUTE.label, RateUnit.PER_HOUR.label));
+        dialog.setContent(list);
+        dialog.addButton("Apply", () -> {
+            pushUndoSnapshot();
+            try{
+                double val = Double.parseDouble(amountBox.text.trim());
+                if(val>=0){
+                    if(isTarget){
+                        TargetGraphNode t = (TargetGraphNode)node;
+                        t.targetAmount = val;
+                        if(unitBtn!=null)t.rateUnit = RateUnit.values()[unitBtn.currentIndex];
+                    }else{
+                        InputGraphNode in = (InputGraphNode)node;
+                        in.supplyAmount = val;
+                        if(unitBtn!=null)in.rateUnit = RateUnit.values()[unitBtn.currentIndex];
+                    }
+                }
+            }catch(NumberFormatException ignored){}
+            graph.evaluate();
+            refreshSuggestions();
             Core.saved = false;
         }, true);
         dialog.addButton("Cancel", true);
@@ -242,13 +654,17 @@ public class MenuGraph extends Menu{
     }
     private void deleteSelection(){
         if(selectedLink!=null){
+            pushUndoSnapshot();
             graph.removeLink(selectedLink);
             selectedLink = null;
             Core.saved = false;
+            refreshSuggestions();
         }else if(selectedNode!=null){
+            pushUndoSnapshot();
             graph.removeNode(selectedNode);
             selectedNode = null;
             Core.saved = false;
+            refreshSuggestions();
         }
     }
     public void fitView(){
@@ -288,49 +704,70 @@ public class MenuGraph extends Menu{
     }
     @Override
     public void render2d(double deltaTime){
+        applyPendingSuggestions();
         float topH = gui.getHeight()/16f;
-        float sidebarW = Math.max(200, Math.min(270, gui.getWidth()*0.2f));
-        float rightBtnW = Math.min(150, gui.getWidth()/8f);
-        // Top-left: Back
+        float sidebarW = Math.max(210, Math.min(276, gui.getWidth()*0.2f));
+        float rightBtnW = Math.min(140, gui.getWidth()/9f);
+        float suggBtnW = Math.min(165, gui.getWidth()/7.5f);
+        // Top-left: Back | Undo | Redo (matching MenuEdit)
         back.x = 0;
         back.y = 0;
-        back.width = sidebarW;
         back.height = topH;
-        // Top-right: Auto Layout
+        back.width = Math.max(topH, sidebarW-topH*2);
+        undoBtn.width = undoBtn.height = redoBtn.width = redoBtn.height = topH;
+        undoBtn.x = back.width;
+        undoBtn.y = 0;
+        redoBtn.x = undoBtn.x+undoBtn.width;
+        redoBtn.y = 0;
+        // Top-right: Suggestions | Auto Layout
         autoLayout.width = rightBtnW;
         autoLayout.height = topH;
         autoLayout.x = gui.getWidth()-autoLayout.width;
         autoLayout.y = 0;
+        suggestionsToggle.width = suggBtnW;
+        suggestionsToggle.height = topH;
+        suggestionsToggle.x = autoLayout.x-suggestionsToggle.width;
+        suggestionsToggle.y = 0;
         // Bottom-left footer: Recalculate
         recalculate.x = 0;
         recalculate.width = sidebarW;
         recalculate.height = topH;
         recalculate.y = gui.getHeight()-recalculate.height;
-        // Left sidebar: Multiblocks palette
+        // Left sidebar: Multiblocks / Machines / Items palette
         palettePanel.x = 0;
         palettePanel.y = topH;
         palettePanel.width = sidebarW;
         palettePanel.height = gui.getHeight()-topH-recalculate.height;
         float headerH = Math.max(30, topH*0.85f);
-        float halfW = (sidebarW-2)/2f;
+        float innerW = sidebarW-2;
+        float thirdW = innerW/3f;
         tabMultiblocks.x = 0;
         tabMultiblocks.y = 0;
-        tabMultiblocks.width = halfW;
+        tabMultiblocks.width = thirdW;
         tabMultiblocks.height = headerH;
-        tabMultiblocks.enabled = showMachinesPalette;
-        tabMachines.x = halfW;
+        tabMultiblocks.enabled = activePaletteTab!=PaletteTab.MULTIBLOCKS;
+        tabMachines.x = thirdW;
         tabMachines.y = 0;
-        tabMachines.width = sidebarW-2-halfW;
+        tabMachines.width = thirdW;
         tabMachines.height = headerH;
-        tabMachines.enabled = !showMachinesPalette;
+        tabMachines.enabled = activePaletteTab!=PaletteTab.MACHINES;
+        tabItems.x = thirdW*2;
+        tabItems.y = 0;
+        tabItems.width = innerW-thirdW*2;
+        tabItems.height = headerH;
+        tabItems.enabled = activePaletteTab!=PaletteTab.ITEMS;
         float listTop = headerH;
-        if(showMachinesPalette){
+        if(activePaletteTab==PaletteTab.MACHINES){
             float btnH = 36;
             float searchH = 48;
+            itemModeTargetBtn.width = 0;
+            itemModeTargetBtn.height = 0;
+            itemModeInputBtn.width = 0;
+            itemModeInputBtn.height = 0;
             if(selectedPaletteMachineId!=null){
                 machineBackBtn.x = 0;
                 machineBackBtn.y = listTop;
-                machineBackBtn.width = sidebarW-2;
+                machineBackBtn.width = innerW;
                 machineBackBtn.height = btnH;
                 listTop += btnH;
             }else{
@@ -339,7 +776,28 @@ public class MenuGraph extends Menu{
             }
             machineSearch.x = 0;
             machineSearch.y = listTop;
-            machineSearch.width = sidebarW-2;
+            machineSearch.width = innerW;
+            machineSearch.height = searchH;
+            listTop += searchH;
+        }else if(activePaletteTab==PaletteTab.ITEMS){
+            float ctrlH = 30;
+            float searchH = 48;
+            machineBackBtn.width = 0;
+            machineBackBtn.height = 0;
+            itemModeTargetBtn.x = 0;
+            itemModeTargetBtn.y = listTop;
+            itemModeTargetBtn.width = innerW/2f;
+            itemModeTargetBtn.height = ctrlH;
+            itemModeTargetBtn.enabled = !itemPaletteTargetMode;
+            itemModeInputBtn.x = innerW/2f;
+            itemModeInputBtn.y = listTop;
+            itemModeInputBtn.width = innerW-innerW/2f;
+            itemModeInputBtn.height = ctrlH;
+            itemModeInputBtn.enabled = itemPaletteTargetMode;
+            listTop += ctrlH;
+            machineSearch.x = 0;
+            machineSearch.y = listTop;
+            machineSearch.width = innerW;
             machineSearch.height = searchH;
             listTop += searchH;
         }else{
@@ -347,18 +805,62 @@ public class MenuGraph extends Menu{
             machineBackBtn.height = 0;
             machineSearch.width = 0;
             machineSearch.height = 0;
+            itemModeTargetBtn.width = 0;
+            itemModeTargetBtn.height = 0;
+            itemModeInputBtn.width = 0;
+            itemModeInputBtn.height = 0;
         }
         paletteList.x = 0;
         paletteList.y = listTop;
-        paletteList.width = sidebarW-2;
+        paletteList.width = innerW;
         paletteList.height = Math.max(0, palettePanel.height-listTop);
         for(Component c : paletteList.components){
             c.width = paletteList.width-(paletteList.hasVertScrollbar()?paletteList.vertScrollbarWidth:0);
         }
+        // Optional collapsible right-side Suggestions drawer
+        float suggW = showSuggestionsPanel?Math.max(240, Math.min(300, gui.getWidth()*0.23f)):0;
+        suggestionsPanel.x = gui.getWidth()-suggW;
+        suggestionsPanel.y = topH;
+        suggestionsPanel.width = suggW;
+        suggestionsPanel.height = gui.getHeight()-topH;
+        if(showSuggestionsPanel&&suggW>0){
+            float sx = 2;
+            float sw = suggW-2;
+            float toggleH = 22;
+            for(int i = 0; i<suggestorToggles.size(); i++){
+                ToggleBox tb = suggestorToggles.get(i);
+                tb.x = sx;
+                tb.y = i*toggleH;
+                tb.width = sw;
+                tb.height = toggleH;
+            }
+            float sListTop = suggestorToggles.size()*toggleH;
+            float progH = suggestionProgress.getTaskHeight();
+            suggestionProgress.x = sx;
+            suggestionProgress.width = progH>0?sw:0;
+            suggestionProgress.height = progH;
+            suggestionProgress.y = Math.max(sListTop, suggestionsPanel.height-progH);
+            suggestionsList.x = sx;
+            suggestionsList.y = sListTop;
+            suggestionsList.width = sw;
+            suggestionsList.height = Math.max(0, suggestionsPanel.height-sListTop-progH);
+            for(Component c : suggestionsList.components){
+                c.width = suggestionsList.width-(suggestionsList.hasVertScrollbar()?suggestionsList.vertScrollbarWidth:0);
+            }
+        }else{
+            for(ToggleBox tb : suggestorToggles){
+                tb.width = 0;
+                tb.height = 0;
+            }
+            suggestionProgress.width = 0;
+            suggestionProgress.height = 0;
+            suggestionsList.width = 0;
+            suggestionsList.height = 0;
+        }
         // Main graph canvas
         canvas.x = sidebarW;
         canvas.y = topH;
-        canvas.width = gui.getWidth()-sidebarW;
+        canvas.width = Math.max(0, gui.getWidth()-sidebarW-suggW);
         canvas.height = gui.getHeight()-topH;
         if(fitViewOnNextRender){
             fitViewOnNextRender = false;
@@ -371,18 +873,21 @@ public class MenuGraph extends Menu{
     public void drawForeground(double deltaTime){
         super.drawForeground(deltaTime);
         // Draw dragged palette node ghost preview snapped to the canvas grid
-        if(draggingPaletteMultiblock!=null||draggingRecipe!=null){
+        if(draggingPaletteMultiblock!=null||draggingRecipe!=null||draggingResource!=null){
             PlanneratorRenderer renderer = new PlanneratorRenderer();
             boolean overCanvas = globalMouseX>=canvas.x&&globalMouseY>=canvas.y
                     &&globalMouseX<=canvas.x+canvas.width&&globalMouseY<=canvas.y+canvas.height;
             float gx, gy, gw, gh;
             if(overCanvas){
-                float wx = GraphNode.snapToGrid(canvas.toWorldX(globalMouseX-canvas.x)-GraphNode.GRID_SIZE*7);
-                float wy = GraphNode.snapToGrid(canvas.toWorldY(globalMouseY-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
-                gx = canvas.x+canvas.toScreenX(wx);
-                gy = canvas.y+canvas.toScreenY(wy);
-                gw = GraphNode.GRID_SIZE*14*canvas.zoom;
-                gh = GraphNode.GRID_SIZE*8*canvas.zoom;
+                float nodeW = GraphNode.GRID_SIZE*14;
+                float nodeH = draggingResource!=null?GraphNode.GRID_SIZE*5:GraphNode.GRID_SIZE*8;
+                float[] pos = canvas.clampPosition(null, nodeW, nodeH,
+                        canvas.toWorldX(globalMouseX-canvas.x)-nodeW/2f,
+                        canvas.toWorldY(globalMouseY-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
+                gx = canvas.x+canvas.toScreenX(pos[0]);
+                gy = canvas.y+canvas.toScreenY(pos[1]);
+                gw = nodeW*canvas.zoom;
+                gh = nodeH*canvas.zoom;
             }else{
                 gw = 200;
                 gh = 44;
@@ -400,8 +905,10 @@ public class MenuGraph extends Menu{
             if(draggingPaletteMultiblock!=null){
                 title = draggingPaletteMultiblock.getName();
                 if(title==null||title.trim().isEmpty())title = draggingPaletteMultiblock.getDefinitionName();
-            }else{
+            }else if(draggingRecipe!=null){
                 title = NCPFMachineRecipesModule.formatMachineId(draggingMachineId)+": "+MachineGraphNode.getRecipeDisplayName(draggingRecipe);
+            }else{
+                title = (draggingResourceAsTarget?"Target: ":"Input: ")+draggingResource.displayName;
             }
             renderer.setColor(Core.theme.getComponentTextColor(0));
             renderer.drawCenteredText(gx+6, gy+6, gx+gw-6, gy+Math.min(gh-6, 26), title);
@@ -449,21 +956,23 @@ public class MenuGraph extends Menu{
             draggingPaletteMultiblock = null;
             boolean overCanvas = x>=canvas.x&&y>=canvas.y&&x<=canvas.x+canvas.width&&y<=canvas.y+canvas.height;
             if(overCanvas&&graph.findNode(mb)==null){
+                pushUndoSnapshot();
                 MultiblockGraphNode node = graph.addMultiblock(mb);
-                node.x = GraphNode.snapToGrid(canvas.toWorldX(x-canvas.x)-node.width/2f);
-                node.y = GraphNode.snapToGrid(canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
-                selectedNode = node;
+                canvas.clampNodePosition(node,
+                        canvas.toWorldX(x-canvas.x)-node.width/2f,
+                        canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
                 selectedLink = null;
+                setSelectedNode(node);
                 Core.saved = false;
             }else if(!overCanvas&&graph.findNode(mb)==null){
-                // Simple click on palette item: add cleanly to graph
+                pushUndoSnapshot();
                 MultiblockGraphNode node = graph.addMultiblock(mb);
-                selectedNode = node;
                 selectedLink = null;
+                setSelectedNode(node);
                 Core.saved = false;
             }else if(graph.findNode(mb)!=null){
-                selectedNode = graph.findNode(mb);
                 selectedLink = null;
+                setSelectedNode(graph.findNode(mb));
             }
             return;
         }
@@ -475,13 +984,36 @@ public class MenuGraph extends Menu{
             draggingRecipeIndex = -1;
             draggingRecipe = null;
             boolean overCanvas = x>=canvas.x&&y>=canvas.y&&x<=canvas.x+canvas.width&&y<=canvas.y+canvas.height;
+            pushUndoSnapshot();
             MachineGraphNode node = graph.addMachine(mid, rIdx, rec);
             if(overCanvas){
-                node.x = GraphNode.snapToGrid(canvas.toWorldX(x-canvas.x)-node.width/2f);
-                node.y = GraphNode.snapToGrid(canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
+                canvas.clampNodePosition(node,
+                        canvas.toWorldX(x-canvas.x)-node.width/2f,
+                        canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
             }
-            selectedNode = node;
             selectedLink = null;
+            setSelectedNode(node);
+            Core.saved = false;
+            return;
+        }
+        if(button==GLFW_MOUSE_BUTTON_LEFT&&action==GLFW_RELEASE&&draggingResource!=null){
+            ResourceCatalogEntry entry = draggingResource;
+            boolean asTarget = draggingResourceAsTarget;
+            draggingResource = null;
+            boolean overCanvas = x>=canvas.x&&y>=canvas.y&&x<=canvas.x+canvas.width&&y<=canvas.y+canvas.height;
+            RateUnit ru = RateUnit.defaultForUnit(entry.unit);
+            double defaultAmt = "RF/t".equals(entry.unit)?10000:("mb/t".equals(entry.unit)?1000:64);
+            pushUndoSnapshot();
+            GraphNode node = asTarget
+                    ?graph.addTarget(entry.resource, entry.displayName, entry.unit, defaultAmt, ru)
+                    :graph.addInput(entry.resource, entry.displayName, entry.unit, defaultAmt, ru);
+            if(overCanvas){
+                canvas.clampNodePosition(node,
+                        canvas.toWorldX(x-canvas.x)-node.width/2f,
+                        canvas.toWorldY(y-canvas.y)-GraphNode.HEADER_HEIGHT/2f);
+            }
+            selectedLink = null;
+            setSelectedNode(node);
             Core.saved = false;
             return;
         }
@@ -544,7 +1076,9 @@ public class MenuGraph extends Menu{
             renderer.setColor(Core.theme.getEditorGridColor(), 0.5f);
             renderer.fillRect(x, y+height-1, x+width, y+height);
             String title = entry.getDisplayName(machineId);
-            String sub = entry.recipes.size()+" recipe"+(entry.recipes.size()==1?"":"s")+" >";
+            NCPFMachineRecipesModule mr = Core.project!=null?Core.project.getMachineRecipes():null;
+            int count = mr!=null?mr.getEffectiveRecipes(machineId).size():entry.recipes.size();
+            String sub = count+" recipe"+(count==1?"":"s")+" >";
             Image icon = entry.getTexture();
             float textLeft = x+8;
             if(icon!=null){
@@ -662,6 +1196,103 @@ public class MenuGraph extends Menu{
             }
         }
     }
+    private class ResourcePaletteItem extends Component{
+        private final ResourceCatalogEntry entry;
+        ResourcePaletteItem(ResourceCatalogEntry entry){
+            super(0, 0, 0, 36);
+            this.entry = entry;
+        }
+        @Override
+        public void draw(double deltaTime){
+            PlanneratorRenderer renderer = new PlanneratorRenderer();
+            renderer.setColor(isMouseFocused?Core.theme.getMouseoverComponentColor(0):Core.theme.getComponentColor(0));
+            renderer.fillRect(x, y, x+width, y+height);
+            renderer.setColor(Core.theme.getEditorGridColor(), 0.5f);
+            renderer.fillRect(x, y+height-1, x+width, y+height);
+            float textLeft = x+8;
+            if(entry.texture!=null){
+                float iconSize = height-10;
+                float iconY = y+(height-iconSize)/2f;
+                renderer.setWhite();
+                renderer.drawImage(entry.texture, x+6, iconY, x+6+iconSize, iconY+iconSize);
+                textLeft = x+6+iconSize+6;
+            }
+            float maxW = Math.max(10, (x+width-6)-textLeft);
+            float desiredH = 18f;
+            float w = renderer.getStringWidth(entry.displayName, desiredH);
+            float th = (w>maxW&&w>0)?Math.max(10f, desiredH*(maxW/w)):desiredH;
+            renderer.setColor(Core.theme.getComponentTextColor(0));
+            renderer.drawText(textLeft, y+(height-th)/2f, x+width-6, y+(height+th)/2f, entry.displayName);
+        }
+        @Override
+        public void onMouseButton(double mx, double my, int button, int action, int mods){
+            super.onMouseButton(mx, my, button, action, mods);
+            if(button==GLFW_MOUSE_BUTTON_LEFT&&action==GLFW_PRESS){
+                draggingResource = entry;
+                draggingResourceAsTarget = itemPaletteTargetMode;
+            }
+        }
+    }
+    private class SuggestionListItem extends Component{
+        private final GraphSuggestion suggestion;
+        SuggestionListItem(GraphSuggestion suggestion){
+            super(0, 0, 0, 48);
+            this.suggestion = suggestion;
+        }
+        @Override
+        public void draw(double deltaTime){
+            PlanneratorRenderer renderer = new PlanneratorRenderer();
+            renderer.setColor(isMouseFocused?Core.theme.getMouseoverComponentColor(0):Core.theme.getComponentColor(0));
+            renderer.fillRect(x, y, x+width, y+height);
+            renderer.setColor(Core.theme.getEditorGridColor(), 0.5f);
+            renderer.fillRect(x, y+height-1, x+width, y+height);
+            float textLeft = x+6;
+            if(suggestion.icon!=null){
+                float iconSize = height-14;
+                float iconY = y+(height-iconSize)/2f;
+                renderer.setWhite();
+                renderer.drawImage(suggestion.icon, x+6, iconY, x+6+iconSize, iconY+iconSize);
+                textLeft = x+6+iconSize+6;
+            }
+            float maxW = Math.max(10, (x+width-6)-textLeft);
+            float titleH = fitTextHeight(renderer, suggestion.title, 18f, maxW);
+            renderer.setColor(Core.theme.getComponentTextColor(0));
+            renderer.drawText(textLeft, y+5+(18f-titleH)/2f, x+width-6, y+5+(18f+titleH)/2f, suggestion.title);
+            float subH = fitTextHeight(renderer, suggestion.subtitle, 15f, maxW);
+            renderer.setColor(Core.theme.getComponentTextColor(0), 0.72f);
+            renderer.drawText(textLeft, y+26+(15f-subH)/2f, x+width-6, y+26+(15f+subH)/2f, suggestion.subtitle);
+        }
+        private float fitTextHeight(PlanneratorRenderer renderer, String text, float desiredHeight, float maxWidth){
+            if(text==null||text.isEmpty()||maxWidth<=10)return desiredHeight;
+            float w = renderer.getStringWidth(text, desiredHeight);
+            if(w<=maxWidth||w<=0)return desiredHeight;
+            return Math.max(8f, desiredHeight*(maxWidth/w));
+        }
+        @Override
+        public String getTooltip(){
+            return suggestion.tooltip;
+        }
+        @Override
+        public void onCursorEntered(){
+            super.onCursorEntered();
+            hoveredSuggestion = suggestion;
+        }
+        @Override
+        public void onCursorExited(){
+            super.onCursorExited();
+            if(hoveredSuggestion==suggestion)hoveredSuggestion = null;
+        }
+        @Override
+        public void onMouseButton(double mx, double my, int button, int action, int mods){
+            super.onMouseButton(mx, my, button, action, mods);
+            if(button==GLFW_MOUSE_BUTTON_LEFT&&action==GLFW_PRESS){
+                pushUndoSnapshot();
+                suggestion.apply(graph);
+                Core.saved = false;
+                refreshSuggestions();
+            }
+        }
+    }
     @Override
     public void onKeyEvent(int key, int scancode, int action, int mods){
         boolean searchFocused = focusedComponent==palettePanel&&palettePanel.focusedComponent==machineSearch&&machineSearch.isFocused;
@@ -676,6 +1307,23 @@ public class MenuGraph extends Menu{
             return;
         }
         if(action==GLFW_PRESS){
+            boolean ctrl = (mods&GLFW_MOD_CONTROL)!=0||(mods&GLFW_MOD_SUPER)!=0;
+            boolean shift = (mods&GLFW_MOD_SHIFT)!=0;
+            if(ctrl&&key==GLFW_KEY_Z){
+                if(shift){
+                    if(Core.invertUndoRedo)performUndo();
+                    else performRedo();
+                }else{
+                    if(Core.invertUndoRedo)performRedo();
+                    else performUndo();
+                }
+                return;
+            }
+            if(ctrl&&key==GLFW_KEY_Y){
+                if(Core.invertUndoRedo)performUndo();
+                else performRedo();
+                return;
+            }
             if(key==GLFW_KEY_ESCAPE){
                 if(canvas.draggingFromPort!=null){
                     canvas.draggingFromNode = null;
@@ -721,6 +1369,9 @@ public class MenuGraph extends Menu{
         private float panStartX, panStartY;
         private GraphNode draggingNode = null;
         private float dragOffsetWorldX, dragOffsetWorldY;
+        private float dragStartNodeX, dragStartNodeY;
+        private boolean dragSnapshotPushed = false;
+        private float summaryChipX, summaryChipY, summaryChipW, summaryChipH;
         GraphNode draggingFromNode = null;
         NodePort draggingFromPort = null;
         PortHit hoveredPort = null;
@@ -764,13 +1415,19 @@ public class MenuGraph extends Menu{
                             nb.editBtn.setTooltip(mNode.supportsUpgrades()?"Configure machine count & upgrades":"Set machine count");
                             nb.editBtn.addAction(() -> openMachineConfigDialog(mNode));
                         }
+                    }else if(node instanceof TargetGraphNode||node instanceof InputGraphNode){
+                        nb.editBtn = add(new IconButton("pencil", true, true));
+                        nb.editBtn.setTooltip(node instanceof TargetGraphNode?"Configure target rate & unit":"Configure input rate & unit");
+                        nb.editBtn.addAction(() -> openRateNodeConfigDialog(node));
                     }
                     nb.removeBtn = add(new IconButton("delete", true, true));
                     nb.removeBtn.setTooltip("Remove from graph");
                     nb.removeBtn.addAction(() -> {
+                        pushUndoSnapshot();
                         if(selectedNode==node)selectedNode = null;
                         graph.removeNode(node);
                         Core.saved = false;
+                        refreshSuggestions();
                     });
                     nodeButtonsMap.put(node, nb);
                 }
@@ -840,28 +1497,34 @@ public class MenuGraph extends Menu{
             float maxPanY = height-margin-minY*zoom;
             if(minPanY<=maxPanY)panY = Math.max(minPanY, Math.min(maxPanY, panY));
         }
-        private void clampNodePosition(GraphNode node, float targetX, float targetY){
-            float maxSpanW = Math.max(node.width+GRID*8, width/MIN_ZOOM);
-            float maxSpanH = Math.max(node.height+GRID*8, height/MIN_ZOOM);
-            if(graph.nodes.size()>1){
-                float otherMinX = Float.MAX_VALUE, otherMinY = Float.MAX_VALUE;
-                float otherMaxX = -Float.MAX_VALUE, otherMaxY = -Float.MAX_VALUE;
-                for(GraphNode other : graph.nodes){
-                    if(other==node)continue;
-                    otherMinX = Math.min(otherMinX, other.x);
-                    otherMinY = Math.min(otherMinY, other.y);
-                    otherMaxX = Math.max(otherMaxX, other.x+other.width);
-                    otherMaxY = Math.max(otherMaxY, other.y+other.height);
-                }
-                float minAllowedX = otherMaxX-maxSpanW;
-                float maxAllowedX = otherMinX+maxSpanW-node.width;
-                float minAllowedY = otherMaxY-maxSpanH;
-                float maxAllowedY = otherMinY+maxSpanH-node.height;
-                if(minAllowedX<=maxAllowedX)targetX = Math.max(minAllowedX, Math.min(maxAllowedX, targetX));
-                if(minAllowedY<=maxAllowedY)targetY = Math.max(minAllowedY, Math.min(maxAllowedY, targetY));
+        float[] clampPosition(GraphNode excludeNode, float nodeW, float nodeH, float targetX, float targetY){
+            float marginX = Math.max(GRID*32, width/MIN_ZOOM);
+            float marginY = Math.max(GRID*32, height/MIN_ZOOM);
+            float otherMinX = Float.MAX_VALUE, otherMinY = Float.MAX_VALUE;
+            float otherMaxX = -Float.MAX_VALUE, otherMaxY = -Float.MAX_VALUE;
+            boolean hasOther = false;
+            for(GraphNode other : graph.nodes){
+                if(other==excludeNode)continue;
+                hasOther = true;
+                otherMinX = Math.min(otherMinX, other.x);
+                otherMinY = Math.min(otherMinY, other.y);
+                otherMaxX = Math.max(otherMaxX, other.x+other.width);
+                otherMaxY = Math.max(otherMaxY, other.y+other.height);
             }
-            node.x = GraphNode.snapToGrid(targetX);
-            node.y = GraphNode.snapToGrid(targetY);
+            if(hasOther){
+                float minAllowedX = otherMinX-marginX-nodeW;
+                float maxAllowedX = otherMaxX+marginX;
+                float minAllowedY = otherMinY-marginY-nodeH;
+                float maxAllowedY = otherMaxY+marginY;
+                targetX = Math.max(minAllowedX, Math.min(maxAllowedX, targetX));
+                targetY = Math.max(minAllowedY, Math.min(maxAllowedY, targetY));
+            }
+            return new float[]{GraphNode.snapToGrid(targetX), GraphNode.snapToGrid(targetY)};
+        }
+        void clampNodePosition(GraphNode node, float targetX, float targetY){
+            float[] pos = clampPosition(node, node.width, node.height, targetX, targetY);
+            node.x = pos[0];
+            node.y = pos[1];
         }
         private float toScreenX(float wx){return wx*zoom+panX;}
         private float toScreenY(float wy){return wy*zoom+panY;}
@@ -908,10 +1571,70 @@ public class MenuGraph extends Menu{
             for(GraphNode node : graph.nodes){
                 drawNode(renderer, node);
             }
+            // Draw suggestion ghost preview on hover
+            if(hoveredSuggestion!=null&&hoveredSuggestion.hasGhostPreview){
+                float gx = x+toScreenX(hoveredSuggestion.previewGhostX);
+                float gy = y+toScreenY(hoveredSuggestion.previewGhostY);
+                float gw = GraphNode.GRID_SIZE*14*zoom;
+                float gh = GraphNode.GRID_SIZE*6*zoom;
+                if(hoveredSuggestion.previewTargetNode!=null){
+                    NodePort dstP = hoveredSuggestion.previewTargetNode.getInputPort(hoveredSuggestion.previewTargetPortId);
+                    if(dstP!=null){
+                        float swx = hoveredSuggestion.previewGhostX+GraphNode.GRID_SIZE*14;
+                        float swy = hoveredSuggestion.previewGhostY+GraphNode.HEADER_HEIGHT+GraphNode.PORT_ROW_HEIGHT;
+                        float ewx = getPortWorldX(hoveredSuggestion.previewTargetNode, dstP);
+                        float ewy = getPortWorldY(hoveredSuggestion.previewTargetNode, dstP);
+                        float[] pts = computeOrthogonalPath(swx, swy, ewx, ewy);
+                        drawOrthogonalPath(renderer, pts, 3.5f*zoom, Core.theme.getSelectionColor());
+                    }
+                }
+                renderer.setColor(Core.theme.getSelectionColor(), 0.25f);
+                renderer.fillRect(gx, gy, gx+gw, gy+gh);
+                renderer.setColor(Core.theme.getSelectionColor(), 0.9f);
+                renderer.fillRect(gx, gy, gx+gw, gy+2);
+                renderer.fillRect(gx, gy+gh-2, gx+gw, gy+gh);
+                renderer.fillRect(gx, gy, gx+2, gy+gh);
+                renderer.fillRect(gx+gw-2, gy, gx+gw, gy+gh);
+                if(hoveredSuggestion.previewGhostTitle!=null){
+                    renderer.setColor(Core.theme.getComponentTextColor(0));
+                    renderer.drawCenteredText(gx+6, gy+6, gx+gw-6, gy+Math.min(gh-6, 26*zoom), hoveredSuggestion.previewGhostTitle);
+                }
+            }
+            // Compact Graph Summary chip in bottom-right corner
+            if(!graph.nodes.isEmpty()){
+                ProcessingGraph.GraphSummary sum = graph.computeSummary();
+                StringBuilder chip = new StringBuilder();
+                if(sum.targetsTotal>0){
+                    chip.append("Targets: ").append(sum.targetsMet).append("/").append(sum.targetsTotal).append(" | ");
+                }
+                chip.append("Machines: ").append(sum.totalMachines);
+                if(sum.totalSpeedUpgrades>0)chip.append(" (").append(sum.totalSpeedUpgrades).append(" Spd)");
+                chip.append(" | ").append(sum.netPowerRF>=0?"+":"").append(RateUnit.formatNum(sum.netPowerRF)).append(" RF/t");
+                String chipTxt = chip.toString();
+                float txtH = 14f;
+                float padX = 10f;
+                float chipW = renderer.getStringWidth(chipTxt, txtH)+padX*2;
+                float chipH = 26f;
+                summaryChipW = chipW;
+                summaryChipH = chipH;
+                summaryChipX = width-chipW-10;
+                summaryChipY = height-chipH-10;
+                renderer.setColor(Core.theme.getTooltipBorderColor(), 0.9f);
+                renderer.fillRect(x+summaryChipX-1.5f, y+summaryChipY-1.5f, x+summaryChipX+chipW+1.5f, y+summaryChipY+chipH+1.5f);
+                renderer.setColor(Core.theme.getTooltipBackgroundColor(), 0.92f);
+                renderer.fillRect(x+summaryChipX, y+summaryChipY, x+summaryChipX+chipW, y+summaryChipY+chipH);
+                renderer.setColor(Core.theme.getTooltipTextColor());
+                renderer.drawText(x+summaryChipX+padX, y+summaryChipY+(chipH-txtH)/2f, x+summaryChipX+chipW, y+summaryChipY+(chipH+txtH)/2f, chipTxt);
+            }else{
+                summaryChipW = 0;
+                summaryChipH = 0;
+            }
             // Empty state hint
             if(graph.nodes.isEmpty()){
                 renderer.setColor(Core.theme.getComponentTextColor(0), 0.7f);
-                renderer.drawCenteredText(x, y+height/2-20, x+width, y+height/2+20, "Drag multiblocks onto the grid");
+                String hint = "Drag multiblocks, machines, or items onto the grid";
+                float hintH = fitTextHeight(renderer, hint, 26f, width-40);
+                renderer.drawCenteredText(x+20, y+height/2-hintH/2, x+width-20, y+height/2+hintH/2, hint);
             }
             // Update hovered port & hover tooltip
             hoveredPort = (isMouseFocused&&draggingNode==null&&!panning&&mouseFocusedComponent==null)?hitTestPort(mouseX, mouseY):null;
@@ -946,9 +1669,12 @@ public class MenuGraph extends Menu{
             float nh = node.height*zoom;
             float headerH = HEADER_H*zoom;
             boolean isSel = node==selectedNode;
+            boolean isSuggHi = hoveredSuggestion!=null&&hoveredSuggestion.highlightedNodes.contains(node);
             // Outer border
-            float border = (isSel?3f:1.5f)*zoom;
-            renderer.setColor(isSel?Core.theme.getSelectionColor():Core.theme.getMultiblockDisplayBorderColor());
+            float border = ((isSel||isSuggHi)?3f:1.5f)*zoom;
+            Color borderCol = isSuggHi?Core.theme.getMultiblockSelectedInputColor()
+                    :(isSel?Core.theme.getSelectionColor():Core.theme.getMultiblockDisplayBorderColor());
+            renderer.setColor(borderCol);
             renderer.fillRect(nx-border, ny-border, nx+nw+border, ny+nh+border);
             // Body
             renderer.setColor(Core.theme.getComponentColor(0));
@@ -1249,6 +1975,11 @@ public class MenuGraph extends Menu{
         }
         private String computeHoverTooltip(){
             if(!isMouseFocused||draggingNode!=null||draggingFromPort!=null||panning||mouseFocusedComponent!=null)return null;
+            // 0. Check compact summary chip in bottom-right corner
+            if(summaryChipW>0&&mouseX>=summaryChipX&&mouseX<=summaryChipX+summaryChipW
+                    &&mouseY>=summaryChipY&&mouseY<=summaryChipY+summaryChipH){
+                return graph.computeSummary().toTooltipString();
+            }
             float wx = toWorldX(mouseX);
             float wy = toWorldY(mouseY);
             // 1. Check port rows on nodes
@@ -1389,7 +2120,15 @@ public class MenuGraph extends Menu{
                 panY = panStartY+(float)(ypos-panStartMouseY);
                 clampPan();
             }else if(draggingNode!=null){
-                clampNodePosition(draggingNode, toWorldX(xpos)-dragOffsetWorldX, toWorldY(ypos)-dragOffsetWorldY);
+                float nx = toWorldX(xpos)-dragOffsetWorldX;
+                float ny = toWorldY(ypos)-dragOffsetWorldY;
+                float snappedX = GraphNode.snapToGrid(nx);
+                float snappedY = GraphNode.snapToGrid(ny);
+                if(!dragSnapshotPushed&&(Math.abs(snappedX-dragStartNodeX)>0.5f||Math.abs(snappedY-dragStartNodeY)>0.5f)){
+                    pushUndoSnapshot();
+                    dragSnapshotPushed = true;
+                }
+                clampNodePosition(draggingNode, nx, ny);
                 Core.saved = false;
             }
         }
@@ -1410,9 +2149,11 @@ public class MenuGraph extends Menu{
                 if(button==GLFW_MOUSE_BUTTON_RIGHT){
                     GraphLink hitLink = hitTestLink(mx, my);
                     if(hitLink!=null){
+                        pushUndoSnapshot();
                         if(selectedLink==hitLink)selectedLink = null;
                         graph.removeLink(hitLink);
                         Core.saved = false;
+                        refreshSuggestions();
                         return;
                     }
                     panning = true;
@@ -1430,8 +2171,8 @@ public class MenuGraph extends Menu{
                     if(hitPort!=null){
                         draggingFromNode = hitPort.node;
                         draggingFromPort = hitPort.port;
-                        selectedNode = hitPort.node;
                         selectedLink = null;
+                        setSelectedNode(hitPort.node);
                         return;
                     }
                     // 2. Check node hit
@@ -1443,23 +2184,26 @@ public class MenuGraph extends Menu{
                         graph.nodes.remove(hitNode);
                         graph.nodes.add(hitNode);
                         bringNodeButtonsToFront(hitNode);
-                        selectedNode = hitNode;
                         selectedLink = null;
+                        setSelectedNode(hitNode);
                         draggingNode = hitNode;
                         dragOffsetWorldX = wx-hitNode.x;
                         dragOffsetWorldY = wy-hitNode.y;
+                        dragStartNodeX = hitNode.x;
+                        dragStartNodeY = hitNode.y;
+                        dragSnapshotPushed = false;
                         return;
                     }
                     // 3. Check link hit
                     GraphLink hitLink = hitTestLink(mx, my);
                     if(hitLink!=null){
                         selectedLink = hitLink;
-                        selectedNode = null;
+                        setSelectedNode(null);
                         return;
                     }
                     // 4. Empty space: clear selection & pan
-                    selectedNode = null;
                     selectedLink = null;
+                    setSelectedNode(null);
                     panning = true;
                     panStartMouseX = mx;
                     panStartMouseY = my;
@@ -1470,6 +2214,7 @@ public class MenuGraph extends Menu{
                 if(button==GLFW_MOUSE_BUTTON_LEFT&&draggingFromPort!=null){
                     PortHit target = resolveDragTarget(mx, my);
                     if(target!=null&&target.node!=draggingFromNode&&draggingFromPort.canConnectTo(target.port)){
+                        pushUndoSnapshot();
                         GraphLink created;
                         if(draggingFromPort.direction==NodePort.Direction.OUTPUT){
                             created = graph.addLink(draggingFromNode, draggingFromPort.id, target.node, target.port.id);
@@ -1478,8 +2223,9 @@ public class MenuGraph extends Menu{
                         }
                         if(created!=null){
                             selectedLink = created;
-                            selectedNode = null;
+                            setSelectedNode(null);
                             Core.saved = false;
+                            refreshSuggestions();
                         }
                     }
                     draggingFromNode = null;
@@ -1487,6 +2233,7 @@ public class MenuGraph extends Menu{
                 }
                 if(button==GLFW_MOUSE_BUTTON_LEFT){
                     draggingNode = null;
+                    dragSnapshotPushed = false;
                 }
                 panning = false;
             }

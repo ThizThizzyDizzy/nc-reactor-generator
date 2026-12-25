@@ -97,6 +97,9 @@ public class Project extends NCPFFile{
         }
         conglomeration.makePartial(designs);
         configuration = conglomeration;
+        // Graph nodes store recipe indices into the combined machine catalog.
+        NCPFMachineRecipesModule machineRecipes = getMachineRecipes();
+        if(machineRecipes!=null)setModule(machineRecipes.copyTo(NCPFMachineRecipesModule::new));
         addons.clear();
     }
     public String getConfigName(){

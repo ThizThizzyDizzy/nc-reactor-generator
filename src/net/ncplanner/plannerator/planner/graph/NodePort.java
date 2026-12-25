@@ -1,10 +1,13 @@
 package net.ncplanner.plannerator.planner.graph;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Color;
 import com.thizthizzydizzy.dizzyengine.graphics.image.Image;
+import java.util.Objects;
 import net.ncplanner.plannerator.ncpf.NCPFElement;
 import net.ncplanner.plannerator.ncpf.NCPFElementStack;
 import net.ncplanner.plannerator.ncpf.configuration.NCPFConfiguration;
 import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
+import net.ncplanner.plannerator.ncpf.element.NCPFLegacyBlockElement;
+import net.ncplanner.plannerator.ncpf.element.NCPFLegacyItemElement;
 import net.ncplanner.plannerator.ncpf.element.NCPFListElement;
 import net.ncplanner.plannerator.ncpf.element.NCPFOredictElement;
 import net.ncplanner.plannerator.ncpf.element.NCPFRecipeElement;
@@ -47,6 +50,10 @@ public class NodePort{
      * For connectable OUTPUT ports: how much of {@link #actualRate} is consumed by downstream linked nodes.
      */
     public double usedRate;
+    /**
+     * Downstream demand propagated backward from targets/consumers during graph evaluation.
+     */
+    public double demandedRate;
     /**
      * Whether this input port is optional when unlinked (assumes infinite external supply).
      */
@@ -105,9 +112,35 @@ public class NodePort{
         }
         if(a instanceof NCPFOredictElement&&matchesOredictTag(((NCPFOredictElement)a).oredict, b))return true;
         if(b instanceof NCPFOredictElement&&matchesOredictTag(((NCPFOredictElement)b).oredict, a))return true;
+        if(isLegacyItemOrBlock(a)&&isLegacyItemOrBlock(b)){
+            Integer metaA = extractLegacyMetadata(a);
+            Integer metaB = extractLegacyMetadata(b);
+            boolean wildcardA = metaA!=null&&metaA==32767;
+            boolean wildcardB = metaB!=null&&metaB==32767;
+            if(!wildcardA&&!wildcardB&&!Objects.equals(metaA, metaB))return false;
+        }
+        if(a instanceof NCPFLegacyBlockElement ba&&b instanceof NCPFLegacyBlockElement bb
+                &&!ba.blockstate.isEmpty()&&!bb.blockstate.isEmpty()
+                &&!ba.blockstate.equals(bb.blockstate))return false;
+        String nbtA = extractLegacyNbt(a);
+        String nbtB = extractLegacyNbt(b);
+        if(!Objects.equals(nbtA, nbtB))return false;
         String na = a.getName();
         String nb = b.getName();
         return na!=null&&nb!=null&&na.equalsIgnoreCase(nb);
+    }
+    private static boolean isLegacyItemOrBlock(NCPFElementDefinition def){
+        return def instanceof NCPFLegacyItemElement||def instanceof NCPFLegacyBlockElement;
+    }
+    private static Integer extractLegacyMetadata(NCPFElementDefinition def){
+        if(def instanceof NCPFLegacyItemElement item)return item.metadata;
+        if(def instanceof NCPFLegacyBlockElement block)return block.metadata;
+        return null;
+    }
+    private static String extractLegacyNbt(NCPFElementDefinition def){
+        if(def instanceof NCPFLegacyItemElement item)return item.nbt;
+        if(def instanceof NCPFLegacyBlockElement block)return block.nbt;
+        return null;
     }
     private static boolean matchesOredictTag(String oredict, NCPFElementDefinition def){
         if(oredict==null||oredict.isEmpty()||def==null||Core.project==null)return false;

@@ -7,6 +7,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.ncplanner.plannerator.ncpf.configuration.NCPFConfiguration;
 import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
+import net.ncplanner.plannerator.ncpf.element.NCPFLegacyRecipeElement;
+import net.ncplanner.plannerator.ncpf.element.NCPFListElement;
+import net.ncplanner.plannerator.ncpf.element.NCPFStackListElement;
 import net.ncplanner.plannerator.ncpf.io.NCPFObject;
 import net.ncplanner.plannerator.ncpf.module.NCPFBlockRecipesModule;
 import net.ncplanner.plannerator.planner.ncpf.Design;
@@ -150,10 +153,50 @@ public abstract class DefinedNCPFObject{
         for(T elem : list){
             if(element.definition.matches(elem.definition))return elem;
         }
+        // Backward compatibility: match legacy single-input bare element recipes (e.g. oredict/fluid/list) against legacy_recipe entries.
+        if(!(element.definition instanceof NCPFLegacyRecipeElement)){
+            for(T elem : list){
+                if(elem.definition instanceof NCPFLegacyRecipeElement recipe&&recipe.inputs.size()==1){
+                    if(matchesOrContains(element.definition, recipe.inputs.iterator().next().definition))return elem;
+                }
+            }
+        }else{
+            NCPFLegacyRecipeElement recipe = (NCPFLegacyRecipeElement)element.definition;
+            if(recipe.inputs.size()==1){
+                NCPFElementDefinition inputDef = recipe.inputs.iterator().next().definition;
+                for(T elem : list){
+                    if(!(elem.definition instanceof NCPFLegacyRecipeElement)&&matchesOrContains(inputDef, elem.definition))return elem;
+                }
+            }
+        }
         for(T elem : list){
             if(element.getLegacyNames().contains(elem.definition.toString())||elem.getLegacyNames().contains(element.definition.toString()))return elem;
         }
         return null;
+    }
+    private static boolean matchesOrContains(NCPFElementDefinition a, NCPFElementDefinition b){
+        if(a.matches(b))return true;
+        if(a instanceof NCPFListElement listA){
+            for(NCPFElementDefinition sub : listA.elements){
+                if(matchesOrContains(sub, b))return true;
+            }
+        }
+        if(a instanceof NCPFStackListElement listA){
+            for(NCPFElementStack sub : listA.elements){
+                if(matchesOrContains(sub.definition, b))return true;
+            }
+        }
+        if(b instanceof NCPFListElement listB){
+            for(NCPFElementDefinition sub : listB.elements){
+                if(matchesOrContains(a, sub))return true;
+            }
+        }
+        if(b instanceof NCPFStackListElement listB){
+            for(NCPFElementStack sub : listB.elements){
+                if(matchesOrContains(a, sub.definition))return true;
+            }
+        }
+        return false;
     }
     public <T extends NCPFElement> void makePartial(List<T> elems, List<Design> designs){
         HashSet<NCPFElementDefinition> used = new HashSet<>();

@@ -87,6 +87,81 @@ public class MachineGraphNode extends GraphNode{
     public boolean hasVisibleUpgrades(){
         return supportsUpgrades()&&(speedUpgrades>0||energyUpgrades>0);
     }
+    public static class MachineSizing{
+        public final int machineCount;
+        public final int speedUpgrades;
+        public final int energyUpgrades;
+        public MachineSizing(int machineCount, int speedUpgrades, int energyUpgrades){
+            this.machineCount = machineCount;
+            this.speedUpgrades = speedUpgrades;
+            this.energyUpgrades = energyUpgrades;
+        }
+        public boolean matches(MachineGraphNode node){
+            return node.machineCount==machineCount
+                    &&node.speedUpgrades==speedUpgrades
+                    &&node.energyUpgrades==energyUpgrades;
+        }
+        public String describe(boolean supportsUpgrades){
+            if(!supportsUpgrades||(speedUpgrades==0&&energyUpgrades==0)){
+                return machineCount+"x";
+            }
+            return machineCount+"x ("+speedUpgrades+" Spd, "+energyUpgrades+" Eng)";
+        }
+    }
+    /**
+     * Computes the optimal machine count and upgrades for a required crafts/tick rate,
+     * ALWAYS preferring Speed + Energy upgrades (up to 64 each) over adding extra machines.
+     */
+    public MachineSizing computeOptimalSizing(double requiredCraftsPerTick){
+        float baseTime = getRecipeTime(recipe);
+        if(baseTime<=0||requiredCraftsPerTick<=1e-12){
+            return new MachineSizing(1, 0, 0);
+        }
+        double totalSpeedFactor = requiredCraftsPerTick*baseTime;
+        if(!supportsUpgrades()){
+            int count = Math.max(1, (int)Math.ceil(totalSpeedFactor-1e-9));
+            return new MachineSizing(count, 0, 0);
+        }
+        // Max speed multiplier of a single NC machine is 1 + 64 = 65
+        int count = Math.max(1, (int)Math.ceil((totalSpeedFactor-1e-9)/65.0));
+        double perMachineFactor = totalSpeedFactor/count;
+        int spd = Math.max(0, Math.min(64, (int)Math.ceil(perMachineFactor-1e-9)-1));
+        // Matching energy upgrades up to speed upgrades minimizes RF/t draw: (1+s)^2/(1+e)
+        int eng = spd;
+        return new MachineSizing(count, spd, eng);
+    }
+    public double getNominalCraftsPerTick(){
+        double time = getEffectiveTime();
+        if(time<=0)return 1.0/20.0;
+        return Math.max(1, machineCount)/time;
+    }
+    public double getRequiredCraftsForOutput(String outputPortId, double demandedRate){
+        if(demandedRate<=1e-12)return 0;
+        for(int i = 0; i<outputPorts.size()&&i<cachedOutputs.size(); i++){
+            if(outputPorts.get(i).id.equals(outputPortId)){
+                int amt = cachedOutputs.get(i).amount;
+                if(amt>0)return demandedRate/amt;
+            }
+        }
+        return 0;
+    }
+    public double getDemandedCraftsPerTick(){
+        double req = 0;
+        for(int i = 0; i<outputPorts.size()&&i<cachedOutputs.size(); i++){
+            NodePort p = outputPorts.get(i);
+            int amt = cachedOutputs.get(i).amount;
+            if(amt>0&&p.demandedRate>0){
+                req = Math.max(req, p.demandedRate/amt);
+            }
+        }
+        return req;
+    }
+    public List<NCPFElementStack> getCachedInputs(){
+        return cachedInputs;
+    }
+    public List<NCPFElementStack> getCachedOutputs(){
+        return cachedOutputs;
+    }
     public NCPFMachineRecipesModule.MachineEntry getMachineEntry(){
         if(Core.project==null)return null;
         NCPFMachineRecipesModule mod = Core.project.getMachineRecipes();
@@ -149,21 +224,6 @@ public class MachineGraphNode extends GraphNode{
     }
     public static String getRecipeDisplayName(NCPFElement recipe){
         if(recipe==null)return "No Recipe";
-        String dn = recipe.getDisplayName();
-        if(dn!=null&&!dn.isEmpty()&&!(recipe.definition instanceof NCPFLegacyRecipeElement&&dn.equals(recipe.definition.toString()))){
-            return dn;
-        }
-        List<NCPFElementStack> outs = getRecipeOutputs(recipe);
-        if(!outs.isEmpty()){
-            StringBuilder sb = new StringBuilder();
-            for(int i = 0; i<Math.min(2, outs.size()); i++){
-                if(i>0)sb.append(" + ");
-                NCPFElementStack s = outs.get(i);
-                sb.append(MultiblockIOAdapter.findElementDisplayName(Core.project!=null?Core.project.conglomeration:null, s.definition));
-            }
-            if(outs.size()>2)sb.append(" +").append(outs.size()-2);
-            return sb.toString();
-        }
         return recipe.getDisplayName();
     }
     @Override
@@ -248,7 +308,8 @@ public class MachineGraphNode extends GraphNode{
             }
         }
         if(instant){
-            double craftsPerTick = 1.0/20.0;
+            double demandedCrafts = getDemandedCraftsPerTick();
+            double craftsPerTick = demandedCrafts>1e-12?demandedCrafts:(1.0/20.0);
             if(anyLinked){
                 double minCrafts = Double.MAX_VALUE;
                 for(int i = 0; i<inputPorts.size()&&i<cachedInputs.size(); i++){

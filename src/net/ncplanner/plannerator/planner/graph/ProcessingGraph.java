@@ -2,11 +2,13 @@ package net.ncplanner.plannerator.planner.graph;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.multiblock.overhaul.turbine.OverhaulTurbine;
 import net.ncplanner.plannerator.ncpf.NCPFElement;
+import net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition;
 public class ProcessingGraph{
     public final List<GraphNode> nodes = new ArrayList<>();
     public final List<GraphLink> links = new ArrayList<>();
@@ -55,10 +57,138 @@ public class ProcessingGraph{
             maxX = Math.max(maxX, n.x+n.width+GraphNode.GRID_SIZE*4);
         }
         node.x = GraphNode.snapToGrid(maxX);
-        node.y = GraphNode.GRID_SIZE*3;
+        node.y = GraphNode.snapToGrid(GraphNode.GRID_SIZE*3);
         nodes.add(node);
         evaluate();
         return node;
+    }
+    public TargetGraphNode addTarget(NCPFElementDefinition resource, String displayName, String unit, double amount, RateUnit rateUnit){
+        TargetGraphNode node = new TargetGraphNode(resource, displayName, unit, amount, rateUnit);
+        node.refreshPorts();
+        node.updateLayoutSize();
+        float maxX = GraphNode.GRID_SIZE*2;
+        for(GraphNode n : nodes){
+            maxX = Math.max(maxX, n.x+n.width+GraphNode.GRID_SIZE*4);
+        }
+        node.x = GraphNode.snapToGrid(maxX);
+        node.y = GraphNode.snapToGrid(GraphNode.GRID_SIZE*3);
+        nodes.add(node);
+        evaluate();
+        return node;
+    }
+    public InputGraphNode addInput(NCPFElementDefinition resource, String displayName, String unit, double amount, RateUnit rateUnit){
+        InputGraphNode node = new InputGraphNode(resource, displayName, unit, amount, rateUnit);
+        node.refreshPorts();
+        node.updateLayoutSize();
+        float minX = GraphNode.GRID_SIZE*2;
+        if(!nodes.isEmpty()){
+            minX = Float.MAX_VALUE;
+            for(GraphNode n : nodes){
+                minX = Math.min(minX, n.x-node.width-GraphNode.GRID_SIZE*4);
+            }
+        }
+        node.x = GraphNode.snapToGrid(minX);
+        node.y = GraphNode.snapToGrid(GraphNode.GRID_SIZE*3);
+        nodes.add(node);
+        evaluate();
+        return node;
+    }
+    public static class ResourceFlow{
+        public final String displayName;
+        public final String unit;
+        public double ratePerTick;
+        public ResourceFlow(String displayName, String unit, double ratePerTick){
+            this.displayName = displayName;
+            this.unit = unit;
+            this.ratePerTick = ratePerTick;
+        }
+        public String format(){
+            NodePort tmp = new NodePort("", NodePort.Direction.OUTPUT, null, displayName, unit, ratePerTick);
+            return displayName+": "+tmp.formatRateWithUnit(ratePerTick);
+        }
+    }
+    public static class GraphSummary{
+        public int totalMachines = 0;
+        public int totalSpeedUpgrades = 0;
+        public int totalEnergyUpgrades = 0;
+        public int targetsMet = 0;
+        public int targetsTotal = 0;
+        public double netPowerRF = 0;
+        public final Map<String, ResourceFlow> rawInputs = new LinkedHashMap<>();
+        public final Map<String, ResourceFlow> byproducts = new LinkedHashMap<>();
+        public String toTooltipString(){
+            StringBuilder sb = new StringBuilder();
+            sb.append("Graph Summary\n");
+            if(targetsTotal>0){
+                sb.append("Targets: ").append(targetsMet).append(" / ").append(targetsTotal).append(" met\n");
+            }
+            sb.append("Machines: ").append(totalMachines);
+            if(totalSpeedUpgrades>0||totalEnergyUpgrades>0){
+                sb.append(" (").append(totalSpeedUpgrades).append(" Spd, ").append(totalEnergyUpgrades).append(" Eng)");
+            }
+            sb.append("\n");
+            sb.append("Net Power: ").append(netPowerRF>=0?"+":"").append(RateUnit.formatNum(netPowerRF)).append(" RF/t");
+            if(!rawInputs.isEmpty()){
+                sb.append("\n\nRaw Inputs Needed:");
+                for(ResourceFlow rf : rawInputs.values()){
+                    sb.append("\n  ").append(rf.format());
+                }
+            }
+            if(!byproducts.isEmpty()){
+                sb.append("\n\nSurplus / Byproducts:");
+                for(ResourceFlow rf : byproducts.values()){
+                    sb.append("\n  ").append(rf.format());
+                }
+            }
+            return sb.toString();
+        }
+    }
+    public GraphSummary computeSummary(){
+        GraphSummary summary = new GraphSummary();
+        for(GraphNode node : nodes){
+            summary.netPowerRF += node.powerOutputRF;
+            if(node instanceof MachineGraphNode){
+                MachineGraphNode m = (MachineGraphNode)node;
+                if(MachineGraphNode.getRecipeTime(m.recipe)>0){
+                    summary.totalMachines += Math.max(1, m.machineCount);
+                    summary.totalSpeedUpgrades += m.speedUpgrades*Math.max(1, m.machineCount);
+                    summary.totalEnergyUpgrades += m.energyUpgrades*Math.max(1, m.machineCount);
+                }
+                for(NodePort inPort : m.inputPorts){
+                    if(!inPort.connectable||"RF/t".equals(inPort.unit))continue;
+                    if(inPort.status==NodePort.Status.UNLINKED){
+                        double r = inPort.demandedRate>1e-12?inPort.demandedRate:inPort.actualRate;
+                        if(r>1e-12){
+                            String key = inPort.displayName+"|"+inPort.unit;
+                            summary.rawInputs.computeIfAbsent(key, k -> new ResourceFlow(inPort.displayName, inPort.unit, 0)).ratePerTick += r;
+                        }
+                    }
+                }
+            }else if(node instanceof InputGraphNode){
+                InputGraphNode inNode = (InputGraphNode)node;
+                if(!"RF/t".equals(inNode.unit)){
+                    double r = inNode.getSupplyRatePerTick();
+                    if(r>1e-12){
+                        String key = inNode.displayName+"|"+inNode.unit;
+                        summary.rawInputs.computeIfAbsent(key, k -> new ResourceFlow(inNode.displayName, inNode.unit, 0)).ratePerTick += r;
+                    }
+                }
+            }else if(node instanceof TargetGraphNode){
+                summary.targetsTotal++;
+                if(node.overallStatus==NodePort.Status.OK)summary.targetsMet++;
+            }
+            if(!(node instanceof InputGraphNode)){
+                for(NodePort outPort : node.outputPorts){
+                    if(!outPort.connectable||"RF/t".equals(outPort.unit))continue;
+                    double surplus = outPort.actualRate-outPort.usedRate;
+                    if(surplus>1e-9){
+                        String key = outPort.displayName+"|"+outPort.unit;
+                        summary.byproducts.computeIfAbsent(key, k -> new ResourceFlow(outPort.displayName, outPort.unit, 0)).ratePerTick += surplus;
+                    }
+                }
+            }
+        }
+        return summary;
     }
     public void removeNode(GraphNode node){
         if(node==null)return;

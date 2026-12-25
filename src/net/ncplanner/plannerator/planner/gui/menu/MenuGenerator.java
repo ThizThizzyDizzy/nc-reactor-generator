@@ -1,6 +1,8 @@
 package net.ncplanner.plannerator.planner.gui.menu;
+import static com.thizthizzydizzy.dizzyengine.platform.GL.glDepthMask;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Random;
@@ -427,6 +429,52 @@ public class MenuGenerator<T extends LiteMultiblock> extends Menu{
             setScrollTo = -1;
         }
     }
+    private static void drawLiteMultiblock3D(PlanneratorRenderer renderer, LiteMultiblock multiblock, Animation anim, int w, int h, int d){
+        ArrayList<float[]> transparentBounds = new ArrayList<>();
+        ArrayList<Image> transparentTextures = new ArrayList<>();
+        for(int x = 0; x<w; x++){
+            for(int y = 0; y<h; y++){
+                for(int z = 0; z<d; z++){
+                    Image tex = multiblock.getBlockTexture(x, y, z);
+                    if(tex!=null){
+                        float x1 = x+multiblock.getCubeBounds(x,y,z,0)+(float)anim.getCubeOffset(x,y,z,w,h,d,0);
+                        float y1 = y+multiblock.getCubeBounds(x,y,z,1)+(float)anim.getCubeOffset(x,y,z,w,h,d,1);
+                        float z1 = z+multiblock.getCubeBounds(x,y,z,2)+(float)anim.getCubeOffset(x,y,z,w,h,d,2);
+                        float x2 = x+multiblock.getCubeBounds(x,y,z,3)+(float)anim.getCubeOffset(x,y,z,w,h,d,3);
+                        float y2 = y+multiblock.getCubeBounds(x,y,z,4)+(float)anim.getCubeOffset(x,y,z,w,h,d,4);
+                        float z2 = z+multiblock.getCubeBounds(x,y,z,5)+(float)anim.getCubeOffset(x,y,z,w,h,d,5);
+                        if(Core.hasAlpha(tex)){
+                            transparentBounds.add(new float[]{x1, y1, z1, x2, y2, z2});
+                            transparentTextures.add(tex);
+                        }else{
+                            renderer.drawCube(x1, y1, z1, x2, y2, z2, tex);
+                        }
+                    }
+                }
+            }
+        }
+        if(!transparentBounds.isEmpty()){
+            Matrix4f modelView = PlanneratorRenderer.getModelViewMatrix();
+            boolean isOrtho = PlanneratorRenderer.isOrthoProjection();
+            ArrayList<Integer> order = new ArrayList<>(transparentBounds.size());
+            float[] keys = new float[transparentBounds.size()];
+            for(int i = 0; i<transparentBounds.size(); i++){
+                order.add(i);
+                float[] b = transparentBounds.get(i);
+                keys[i] = PlanneratorRenderer.getDepthSortKey(modelView, isOrtho, (b[0]+b[3])*.5f, (b[1]+b[4])*.5f, (b[2]+b[5])*.5f);
+            }
+            Collections.sort(order, (Integer a, Integer b) -> Float.compare(keys[a], keys[b]));
+            glDepthMask(false);
+            try{
+                for(int idx : order){
+                    float[] b = transparentBounds.get(idx);
+                    renderer.drawCube(b[0], b[1], b[2], b[3], b[4], b[5], transparentTextures.get(idx));
+                }
+            }finally{
+                glDepthMask(true);
+            }
+        }
+    }
     @Override
     public void render3d(double deltaTime){
         anim.pos+=deltaTime*getAnimationSpeedModifier();
@@ -438,20 +486,7 @@ public class MenuGenerator<T extends LiteMultiblock> extends Menu{
         float size = Math.max(w, Math.max(h, d));
         rot+=deltaTime*20*7/size*getAnimationSpeedModifier();
         renderer.pushModel(new Matrix4f().rotate((float)MathUtil.toRadians(rot+anim.getYRotOffset()), 0, 1, 0).scale(2f/size, 2f/size, 2f/size).translate(-multiblock.getDimension(0)/2f, -multiblock.getDimension(1)/2f, -multiblock.getDimension(2)/2f));
-        for(int x = 0; x<w; x++){
-            for(int y = 0; y<h; y++){
-                for(int z = 0; z<d; z++){
-                    Image tex = multiblock.getBlockTexture(x, y, z);
-                    if(tex!=null)renderer.drawCube(
-                            x+multiblock.getCubeBounds(x,y,z,0)+(float)anim.getCubeOffset(x,y,z,w,h,d,0),
-                            y+multiblock.getCubeBounds(x,y,z,1)+(float)anim.getCubeOffset(x,y,z,w,h,d,1),
-                            z+multiblock.getCubeBounds(x,y,z,2)+(float)anim.getCubeOffset(x,y,z,w,h,d,2),
-                            x+multiblock.getCubeBounds(x,y,z,3)+(float)anim.getCubeOffset(x,y,z,w,h,d,3),
-                            y+multiblock.getCubeBounds(x,y,z,4)+(float)anim.getCubeOffset(x,y,z,w,h,d,4),
-                            z+multiblock.getCubeBounds(x,y,z,5)+(float)anim.getCubeOffset(x,y,z,w,h,d,5), tex);
-                }
-            }
-        }
+        drawLiteMultiblock3D(renderer, multiblock, anim, w, h, d);
         renderer.popModel();
         synchronized(storeAnims){
             for(Iterator<T> it = storeAnims.keySet().iterator(); it.hasNext();){
@@ -467,20 +502,7 @@ public class MenuGenerator<T extends LiteMultiblock> extends Menu{
                 float scale = 1;
                 if(anim.getPercent()>1)scale = 1-anim.getPercent()/4;
                 renderer.pushModel(new Matrix4f().rotate((float)MathUtil.toRadians(rot+anim.getYRotOffset()), 0, 1, 0).scale(2f/size*scale, 2f/size*scale, 2f/size*scale).translate(-multiblock.getDimension(0)/2f, -multiblock.getDimension(1)/2f, -multiblock.getDimension(2)/2f));
-                for(int x = 0; x<w; x++){
-                    for(int y = 0; y<h; y++){
-                        for(int z = 0; z<d; z++){
-                            Image tex = multiblock.getBlockTexture(x, y, z);
-                            if(tex!=null)renderer.drawCube(
-                                    x+multiblock.getCubeBounds(x,y,z,0)+(float)anim.getCubeOffset(x,y,z,w,h,d,0),
-                                    y+multiblock.getCubeBounds(x,y,z,1)+(float)anim.getCubeOffset(x,y,z,w,h,d,1),
-                                    z+multiblock.getCubeBounds(x,y,z,2)+(float)anim.getCubeOffset(x,y,z,w,h,d,2),
-                                    x+multiblock.getCubeBounds(x,y,z,3)+(float)anim.getCubeOffset(x,y,z,w,h,d,3),
-                                    y+multiblock.getCubeBounds(x,y,z,4)+(float)anim.getCubeOffset(x,y,z,w,h,d,4),
-                                    z+multiblock.getCubeBounds(x,y,z,5)+(float)anim.getCubeOffset(x,y,z,w,h,d,5), tex);
-                        }
-                    }
-                }
+                drawLiteMultiblock3D(renderer, multiblock, anim, w, h, d);
                 renderer.popModel();
             }
         }

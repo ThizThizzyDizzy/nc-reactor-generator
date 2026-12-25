@@ -690,8 +690,46 @@ public class PlanneratorRenderer extends Renderer{
         }
     }
     private static final Matrix4fStack clipTransform = new Matrix4fStack(256);
+    private static final Matrix4fStack modelTransform = new Matrix4fStack(256);
+    private static final Matrix4f currentModel = new Matrix4f();
     private static final ArrayDeque<int[]> clips = new ArrayDeque<>();
     private static float clipScaleX=1,clipScaleY=1;
+    public static void model(Matrix4f mat){
+        modelTransform.mul(mat, currentModel);
+        Renderer.model(mat);
+    }
+    public static void pushModel(Matrix4f mat){
+        modelTransform.pushMatrix().mul(mat);
+        currentModel.set(modelTransform);
+        Renderer.pushModel(mat);
+    }
+    public static void popModel(){
+        modelTransform.popMatrix();
+        currentModel.set(modelTransform);
+        Renderer.popModel();
+    }
+    public static void setModel(Matrix4f mat){
+        modelTransform.mul(mat, currentModel);
+        Renderer.setModel(mat);
+    }
+    public static void resetModelMatrix(){
+        currentModel.set(modelTransform);
+        Renderer.resetModelMatrix();
+    }
+    public static Matrix4f getModelViewMatrix(){
+        Matrix4f view = getViewMatrix();
+        return view==null?new Matrix4f(currentModel):new Matrix4f(view).mul(currentModel);
+    }
+    public static boolean isOrthoProjection(){
+        Matrix4f proj = getProjectionMatrix();
+        return proj==null||proj.m33()!=0f;
+    }
+    public static float getDepthSortKey(Matrix4f modelView, boolean isOrtho, float x, float y, float z){
+        float ex = modelView.m00()*x+modelView.m10()*y+modelView.m20()*z+modelView.m30();
+        float ey = modelView.m01()*x+modelView.m11()*y+modelView.m21()*z+modelView.m31();
+        float ez = modelView.m02()*x+modelView.m12()*y+modelView.m22()*z+modelView.m32();
+        return isOrtho?ez:-(ex*ex+ey*ey+ez*ez);
+    }
     public static void resetClipping(){resetClipping(1,1);}
     public static void resetClipping(float sx,float sy){
         clipScaleX=sx;clipScaleY=sy;
@@ -721,10 +759,14 @@ public class PlanneratorRenderer extends Renderer{
     public static void translate(float x,float y){translate(x,y,1,1);}
     public static void translate(float x,float y,float sx,float sy){
         clipTransform.pushMatrix().translate(x,y,0).scale(sx,sy,1);
+        modelTransform.pushMatrix().translate(x,y,0).scale(sx,sy,1);
+        currentModel.set(modelTransform);
         Renderer.translate(x,y,sx,sy);
     }
     public static void unTranslate(){
         clipTransform.popMatrix();
+        modelTransform.popMatrix();
+        currentModel.set(modelTransform);
         Renderer.unTranslate();
     }
     public static void bound(float left,float top,float right,float bottom){
