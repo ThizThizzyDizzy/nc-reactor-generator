@@ -27,7 +27,7 @@ public class Main{
     public static boolean benchmark = false;
     public static boolean justUpdated = false;
     public static boolean isMacOS;
-    private static boolean ensureLibraries(String[] args){
+    private static boolean ensureLibraries(String[] args, String dizzyEngineVersion, String ncpfVersion){
         ArrayList<String> libraries = new ArrayList<>();
         try{
             try(BufferedReader reader = new BufferedReader(new InputStreamReader(Main.class.getResourceAsStream("/net/ncplanner/plannerator/library-manifest.txt")))){
@@ -64,16 +64,18 @@ public class Main{
                 System.err.println("Failed to download library: "+library+" ("+ex.toString()+")");
             }
         }
-        librariesChanged |= ensureGithubLibrary("ThizThizzyDizzy", "Dizzy-Engine", "DizzyEngine", "v0.1.0");
-        librariesChanged |= ensureGithubLibrary("ThizThizzyDizzy", "NCPF", "NCPF", "v0.1.0");
+        String dizzyTag = dizzyEngineVersion.startsWith("v")?dizzyEngineVersion:"v"+dizzyEngineVersion;
+        String ncpfTag = ncpfVersion.startsWith("v")?ncpfVersion:"v"+ncpfVersion;
+        librariesChanged |= ensureGithubLibrary("ThizThizzyDizzy", "Dizzy-Engine", "DizzyEngine", dizzyTag);
+        librariesChanged |= ensureGithubLibrary("ThizThizzyDizzy", "NCPF", "NCPF", ncpfTag);
         return librariesChanged;
     }
     public static boolean ensureGithubLibrary(String repoOwner, String repoName, String fileName, String version){
         String trimmedVersion = version;
-        while(Character.isAlphabetic(trimmedVersion.charAt(0))&&!trimmedVersion.isEmpty())
+        while(!trimmedVersion.isEmpty()&&Character.isAlphabetic(trimmedVersion.charAt(0)))
             trimmedVersion = trimmedVersion.substring(1);
         if(trimmedVersion.isEmpty())trimmedVersion = version;
-        File f = new File("lib"+File.separator+fileName+".jar").getAbsoluteFile();
+        File f = new File("lib"+File.separator+fileName+"-"+trimmedVersion+".jar").getAbsoluteFile();
         System.out.println("Checking Github library: "+f.getName());
         if(f.exists())return false;
 
@@ -133,20 +135,34 @@ public class Main{
     }
     public static void main(String[] args){
         isMacOS = System.getProperty("os.name").toLowerCase().contains("mac");
+        String dizzyEngineVersion = "0.2.0";
+        String ncpfVersion = "0.1.0";
+        boolean bundled = true;
         try(BufferedReader reader = new BufferedReader(new InputStreamReader(Main.class.getResourceAsStream("/net/ncplanner/plannerator/version.properties")))){
             String line;
             while((line = reader.readLine())!=null){
-                String[] parts = line.split("=");
-                if("bundled".equals(parts[0])&&"false".equals(parts[1])){
-                    if(ensureLibraries(args)){
-                        restartApplication();
-                        return;
-                    }
-                    break;
+                String[] parts = line.split("=", 2);
+                if(parts.length<2)continue;
+                switch(parts[0]){
+                    case "bundled":
+                        bundled = !"false".equals(parts[1]);
+                        break;
+                    case "dizzyengine_version":
+                        if(!parts[1].isBlank()&&!parts[1].startsWith("@"))dizzyEngineVersion = parts[1].trim();
+                        break;
+                    case "ncpf_version":
+                        if(!parts[1].isBlank()&&!parts[1].startsWith("@"))ncpfVersion = parts[1].trim();
+                        break;
+                }
+            }
+            if(!bundled){
+                if(ensureLibraries(args, dizzyEngineVersion, ncpfVersion)){
+                    restartApplication();
+                    return;
                 }
             }
         }catch(IOException ex){
-            System.err.println("WARNING: UNABLE TO READ versions.properties! LIBRARY DOWNLOADING HAS BEEN SKIPPED! ("+ex.toString()+")");
+            System.err.println("WARNING: UNABLE TO READ version.properties! LIBRARY DOWNLOADING HAS BEEN SKIPPED! ("+ex.toString()+")");
         }
         FOR:
         for(int i = 0; i<args.length; i++){

@@ -80,6 +80,8 @@
                 <filter token="VERSION" value="${version}" />
                 <filter token="FILE_REGEX" value=".*\.jar" />
                 <filter token="BUNDLED" value="false" />
+                <filter token="DIZZYENGINE_VERSION" value="${dizzyengine.version}" />
+                <filter token="NCPF_VERSION" value="${ncpf.version}" />
             </filterset>
         </copy>
         
@@ -102,9 +104,31 @@
             </filtermapper>
         </pathconvert>
 
-        <echo file="build/classes/net/ncplanner/plannerator/library-manifest.txt" message="${libmf.list}"/>
+        <echo file="${build.classes.dir}/net/ncplanner/plannerator/library-manifest.txt" message="${libmf.list}"/>
     </target>
     <target name="-post-jar">
+        <pathconvert pathsep=" " property="versioned.jar.classpath">
+            <path path="${run.classpath.without.build.classes.dir}"/>
+            <chainedmapper>
+                <flattenmapper/>
+                <filtermapper>
+                    <replacestring from=" " to="%20"/>
+                </filtermapper>
+                <globmapper from="*" to="lib/*"/>
+                <filtermapper>
+                    <replacestring from="lib/DizzyEngine.jar" to="lib/DizzyEngine-${dizzyengine.version}.jar"/>
+                    <replacestring from="lib/NCPF.jar" to="lib/NCPF-${ncpf.version}.jar"/>
+                </filtermapper>
+            </chainedmapper>
+        </pathconvert>
+        <jar destfile="${dist.jar}" update="true">
+            <manifest>
+                <attribute name="Class-Path" value="${versioned.jar.classpath}"/>
+                <attribute name="Main-Class" value="${main.class}"/>
+            </manifest>
+        </jar>
+        <move file="${dist.dir}/lib/DizzyEngine.jar" tofile="${dist.dir}/lib/DizzyEngine-${dizzyengine.version}.jar" failonerror="false" overwrite="true"/>
+        <move file="${dist.dir}/lib/NCPF.jar" tofile="${dist.dir}/lib/NCPF-${ncpf.version}.jar" failonerror="false" overwrite="true"/>
         <tempfile deleteonexit="true" destdir="${build.dir}" property="tmp.bundled-manifest.file"/>
         <copy encoding="${manifest.encoding}" file="${manifest.file}" outputencoding="UTF-8" tofile="${tmp.bundled-manifest.file}"/>
         <manifest encoding="UTF-8" file="${tmp.bundled-manifest.file}" mode="update">
@@ -118,7 +142,7 @@
     </target>
     <target name="-post-deploy">
         <jar destfile="${dist.dir}/NC-Plannerator-${version}-bundled.jar" update="true">
-            <zipgroupfileset dir="dist/lib">
+            <zipgroupfileset dir="${dist.dir}/lib">
                 <include name="**.jar"/>
             </zipgroupfileset>
         </jar>
@@ -131,6 +155,8 @@
                 <filter token="VERSION" value="${version}" />
                 <filter token="FILE_REGEX" value=".*bundled\.jar" />
                 <filter token="BUNDLED" value="true" />
+                <filter token="DIZZYENGINE_VERSION" value="${dizzyengine.version}" />
+                <filter token="NCPF_VERSION" value="${ncpf.version}" />
             </filterset>
         </copy>
         <jar destfile="${dist.dir}/NC-Plannerator-${version}-bundled.jar" update="true" basedir="${tmp.prop.dir}"/>
