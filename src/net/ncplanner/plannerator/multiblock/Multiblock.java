@@ -36,6 +36,8 @@ import net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign;
 import net.ncplanner.plannerator.planner.ncpf.module.MetadataModule;
 import net.ncplanner.plannerator.planner.vr.VRGUI;
 import net.ncplanner.plannerator.planner.vr.menu.VRMenuEdit;
+import static com.thizthizzydizzy.dizzyengine.platform.GL.glDepthMask;
+import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 public abstract class Multiblock<T extends AbstractBlock>{
@@ -231,16 +233,48 @@ public abstract class Multiblock<T extends AbstractBlock>{
         return new FormattedText();
     }
     public void draw3D(){
-        ArrayList<T> blocks = getBlocks(true);
-        Collections.sort(blocks, (T o1, T o2) -> o1.getName().compareTo(o2.getName()));
+        ArrayList<T> allBlocks = getBlocks(true);
+        ArrayList<T> opaque = new ArrayList<>(allBlocks.size());
+        ArrayList<T> transparent = new ArrayList<>();
+        for(T block : allBlocks){
+            if(Core.hasAlpha(block.getBaseTexture()))transparent.add(block);
+            else opaque.add(block);
+        }
+        Collections.sort(opaque, (T o1, T o2) -> o1.getName().compareTo(o2.getName()));
         AbstractBlock last = null;
         PlanneratorRenderer renderer = new PlanneratorRenderer();
-        for(T block : blocks){
+        for(T block : opaque){
             if(last==null||last.getBaseTexture()!=block.getBaseTexture()){
                 renderer.bindTexture(block.getBaseTexture());
             }
             drawCube(block, true);
             last = block;
+        }
+        if(!transparent.isEmpty()){
+            Matrix4f modelView = PlanneratorRenderer.getModelViewMatrix();
+            boolean isOrtho = PlanneratorRenderer.isOrthoProjection();
+            Collections.sort(transparent, (T o1, T o2) -> {
+                float[] b1 = getCubeBounds(o1);
+                float[] b2 = getCubeBounds(o2);
+                float d1 = PlanneratorRenderer.getDepthSortKey(modelView, isOrtho,
+                        o1.pos.x+(b1[0]+b1[3])*.5f, o1.pos.y+(b1[1]+b1[4])*.5f, o1.pos.z+(b1[2]+b1[5])*.5f);
+                float d2 = PlanneratorRenderer.getDepthSortKey(modelView, isOrtho,
+                        o2.pos.x+(b2[0]+b2[3])*.5f, o2.pos.y+(b2[1]+b2[4])*.5f, o2.pos.z+(b2[2]+b2[5])*.5f);
+                return Float.compare(d1, d2);
+            });
+            last = null;
+            glDepthMask(false);
+            try{
+                for(T block : transparent){
+                    if(last==null||last.getBaseTexture()!=block.getBaseTexture()){
+                        renderer.bindTexture(block.getBaseTexture());
+                    }
+                    drawCube(block, true);
+                    last = block;
+                }
+            }finally{
+                glDepthMask(true);
+            }
         }
     }
     public void draw3DInOrder(boolean includeCasing){
