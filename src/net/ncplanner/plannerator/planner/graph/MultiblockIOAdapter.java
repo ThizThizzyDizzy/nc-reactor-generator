@@ -69,26 +69,58 @@ public interface MultiblockIOAdapter<T extends Multiblock>{
                 ||configs.stream().noneMatch(cfg -> cfg.name!=null&&cfg.name.startsWith("nuclearcraft:overhaul_")))return configs;
         return configs.stream().filter(cfg -> !"nuclearcraft:underhaul_sfr".equals(cfg.name)).toList();
     }
+    final class LookupCache{
+        static volatile NCPFConfigurationContainer container = null;
+        static final Map<String, String> displayNames = new java.util.concurrent.ConcurrentHashMap<>();
+        static final Map<String, java.util.Optional<Image>> textures = new java.util.concurrent.ConcurrentHashMap<>();
+        static void ensureFor(NCPFConfigurationContainer c){
+            if(container!=c){
+                container = c;
+                displayNames.clear();
+                textures.clear();
+            }
+        }
+    }
     static Image findElementTexture(NCPFConfigurationContainer container, NCPFElementDefinition def, Image fallback){
         if(container!=null&&def!=null){
+            LookupCache.ensureFor(container);
+            String key = def.type+"|"+def.toString();
+            java.util.Optional<Image> cached = LookupCache.textures.get(key);
+            if(cached!=null)return cached.orElse(fallback);
+            Image found = null;
             for(NCPFConfiguration cfg : graphConfigurations(container)){
                 NCPFElement elem = cfg.tryFindElementDetails(def);
-                if(elem!=null&&elem.getTexture()!=null)return elem.getTexture();
+                if(elem!=null&&elem.getTexture()!=null){
+                    found = elem.getTexture();
+                    break;
+                }
             }
+            LookupCache.textures.put(key, java.util.Optional.ofNullable(found));
+            return found!=null?found:fallback;
         }
         return fallback;
     }
     static String findElementDisplayName(NCPFConfigurationContainer container, NCPFElementDefinition def){
-        if(container!=null&&def!=null){
+        if(def==null)return "";
+        if(container!=null){
+            LookupCache.ensureFor(container);
+            String key = def.type+"|"+def.toString();
+            String cached = LookupCache.displayNames.get(key);
+            if(cached!=null)return cached;
+            String resolved = null;
             for(NCPFConfiguration cfg : graphConfigurations(container)){
                 NCPFElement elem = cfg.tryFindElementDetails(def);
                 if(elem!=null){
                     DisplayNameModule dnMod = elem.getModule(DisplayNameModule::new);
                     if(dnMod!=null&&dnMod.displayName!=null&&!dnMod.displayName.isEmpty()){
-                        return dnMod.displayName;
+                        resolved = dnMod.displayName;
+                        break;
                     }
                 }
             }
+            if(resolved==null)resolved = formatElementName(def);
+            LookupCache.displayNames.put(key, resolved);
+            return resolved;
         }
         return formatElementName(def);
     }

@@ -114,9 +114,12 @@ public class MenuGraph extends Menu{
     private double globalMouseX, globalMouseY;
     private boolean fitViewOnNextRender = false;
     private List<ResourceCatalogEntry> cachedResourceCatalog = null;
+    private Map<String, List<String>> cachedRecipeSearchBlobs = null;
+    private String lastSearchText = "";
     private static class ResourceCatalogEntry{
         final NCPFElementDefinition resource;
         final String displayName;
+        final String searchLower;
         final String unit;
         final Image texture;
         ResourceCatalogEntry(NCPFElementDefinition resource, String displayName, String unit, Image texture){
@@ -124,6 +127,8 @@ public class MenuGraph extends Menu{
             this.displayName = displayName;
             this.unit = unit;
             this.texture = texture;
+            String raw = resource!=null?resource.getName():"";
+            this.searchLower = (displayName+" "+raw).toLowerCase();
         }
     }
     public MenuGraph(GUI gui, Menu parent){
@@ -154,22 +159,29 @@ public class MenuGraph extends Menu{
         this.itemModeTargetBtn = palettePanel.add(new Button("Target", true).setTooltip("Create crafting Target nodes"));
         this.itemModeInputBtn = palettePanel.add(new Button("Input", true).setTooltip("Create fixed-rate Input nodes"));
         this.machineSearch = palettePanel.add(new TextBox(0, 0, 0, 0, "", true, "Search"){
+            private void refreshIfChanged(){
+                String cur = text==null?"":text;
+                if(!cur.equals(lastSearchText)){
+                    lastSearchText = cur;
+                    refreshPalette();
+                }
+            }
             @Override
             public void onCharTyped(char c){
                 super.onCharTyped(c);
-                refreshPalette();
+                refreshIfChanged();
             }
             @Override
             public void onKeyEvent(int key, int scancode, int action, int mods){
                 super.onKeyEvent(key, scancode, action, mods);
-                refreshPalette();
+                refreshIfChanged();
             }
             @Override
             public void onMouseButton(double x, double y, int button, int action, int mods){
                 super.onMouseButton(x, y, button, action, mods);
                 if(button==GLFW_MOUSE_BUTTON_RIGHT&&action==GLFW_PRESS){
                     text = "";
-                    refreshPalette();
+                    refreshIfChanged();
                     palettePanel.focusedComponent = this;
                     isFocused = true;
                 }
@@ -344,6 +356,8 @@ public class MenuGraph extends Menu{
     public void onOpened(){
         super.onOpened();
         cachedResourceCatalog = null;
+        cachedRecipeSearchBlobs = null;
+        lastSearchText = machineSearch.text==null?"":machineSearch.text;
         history.clear();
         updateUndoRedoButtons();
         graph.syncWithMultiblocks(Core.multiblocks);
@@ -399,13 +413,46 @@ public class MenuGraph extends Menu{
     private void addStackToCatalog(Map<String, ResourceCatalogEntry> map, NCPFElementStack st){
         if(st==null||st.definition==null)return;
         String unit = MachineGraphNode.getUnitFor(st.definition);
-        String dn = MultiblockIOAdapter.findElementDisplayName(Core.project!=null?Core.project.conglomeration:null, st.definition);
-        if(dn==null||dn.isEmpty())dn = st.definition.getName();
         String key = unit+"|"+st.definition.toString().toLowerCase();
         if(!map.containsKey(key)){
+            String dn = MultiblockIOAdapter.findElementDisplayName(Core.project!=null?Core.project.conglomeration:null, st.definition);
+            if(dn==null||dn.isEmpty())dn = st.definition.getName();
             Image tex = MultiblockIOAdapter.findElementTexture(Core.project!=null?Core.project.conglomeration:null, st.definition, null);
             map.put(key, new ResourceCatalogEntry(st.definition, dn, unit, tex));
         }
+    }
+    private Map<String, List<String>> getRecipeSearchBlobs(NCPFMachineRecipesModule mr){
+        if(cachedRecipeSearchBlobs!=null)return cachedRecipeSearchBlobs;
+        Map<String, List<String>> index = new LinkedHashMap<>();
+        net.ncplanner.plannerator.ncpf.NCPFConfigurationContainer cong = Core.project!=null?Core.project.conglomeration:null;
+        for(Map.Entry<String, NCPFMachineRecipesModule.MachineEntry> e : mr.machines.entrySet()){
+            String machineId = e.getKey();
+            NCPFMachineRecipesModule.MachineEntry entry = e.getValue();
+            String mName = entry.getDisplayName(machineId);
+            List<NCPFElement> effRecipes = mr.getEffectiveRecipes(machineId);
+            List<String> blobs = new ArrayList<>(effRecipes.size());
+            for(NCPFElement recipe : effRecipes){
+                StringBuilder sb = new StringBuilder(128);
+                sb.append(MachineGraphNode.getRecipeDisplayName(recipe)).append(' ');
+                sb.append(mName).append(' ').append(machineId).append(' ');
+                for(NCPFElementStack st : MachineGraphNode.getRecipeInputs(recipe)){
+                    if(st!=null&&st.definition!=null){
+                        sb.append(MultiblockIOAdapter.findElementDisplayName(cong, st.definition)).append(' ');
+                        sb.append(st.definition.getName()).append(' ');
+                    }
+                }
+                for(NCPFElementStack st : MachineGraphNode.getRecipeOutputs(recipe)){
+                    if(st!=null&&st.definition!=null){
+                        sb.append(MultiblockIOAdapter.findElementDisplayName(cong, st.definition)).append(' ');
+                        sb.append(st.definition.getName()).append(' ');
+                    }
+                }
+                blobs.add(sb.toString().toLowerCase());
+            }
+            index.put(machineId, blobs);
+        }
+        cachedRecipeSearchBlobs = index;
+        return index;
     }
     private void refreshPalette(){
         paletteList.components.clear();
@@ -420,7 +467,7 @@ public class MenuGraph extends Menu{
             List<ResourceCatalogEntry> catalog = getResourceCatalog();
             int shown = 0;
             for(ResourceCatalogEntry entry : catalog){
-                if(!query.isEmpty()&&!entry.displayName.toLowerCase().contains(query)&&!entry.unit.toLowerCase().contains(query))continue;
+                if(!query.isEmpty()&&!entry.searchLower.contains(query))continue;
                 paletteList.add(new ResourcePaletteItem(entry));
                 if(++shown>=200)break;
             }
@@ -435,15 +482,14 @@ public class MenuGraph extends Menu{
             return;
         }
         if(selectedPaletteMachineId!=null&&mr.machines.containsKey(selectedPaletteMachineId)){
-            NCPFMachineRecipesModule.MachineEntry entry = mr.machines.get(selectedPaletteMachineId);
             List<NCPFElement> effRecipes = mr.getEffectiveRecipes(selectedPaletteMachineId);
+            List<String> blobs = query.isEmpty()?null:getRecipeSearchBlobs(mr).get(selectedPaletteMachineId);
             for(int i = 0; i<effRecipes.size(); i++){
-                NCPFElement recipe = effRecipes.get(i);
-                if(!query.isEmpty()&&!recipeMatchesQuery(selectedPaletteMachineId, entry, recipe, query))continue;
-                paletteList.add(new MachineRecipePaletteItem(selectedPaletteMachineId, i, recipe, false));
+                if(blobs!=null&&!blobs.get(i).contains(query))continue;
+                paletteList.add(new MachineRecipePaletteItem(selectedPaletteMachineId, i, effRecipes.get(i), false));
             }
         }else if(!query.isEmpty()){
-            // Search across all machines AND all recipes (name, inputs, outputs)
+            // Search across all machines AND all recipes using precomputed lowercase index
             int shown = 0;
             for(Map.Entry<String, NCPFMachineRecipesModule.MachineEntry> e : mr.machines.entrySet()){
                 String id = e.getKey();
@@ -453,14 +499,14 @@ public class MenuGraph extends Menu{
                     paletteList.add(new MachineCategoryPaletteItem(id, entry));
                 }
             }
+            Map<String, List<String>> blobIndex = getRecipeSearchBlobs(mr);
             for(Map.Entry<String, NCPFMachineRecipesModule.MachineEntry> e : mr.machines.entrySet()){
                 String id = e.getKey();
-                NCPFMachineRecipesModule.MachineEntry entry = e.getValue();
                 List<NCPFElement> effRecipes = mr.getEffectiveRecipes(id);
+                List<String> blobs = blobIndex.get(id);
                 for(int i = 0; i<effRecipes.size(); i++){
-                    NCPFElement recipe = effRecipes.get(i);
-                    if(recipeMatchesQuery(id, entry, recipe, query)){
-                        paletteList.add(new MachineRecipePaletteItem(id, i, recipe, true));
+                    if(blobs!=null&&blobs.get(i).contains(query)){
+                        paletteList.add(new MachineRecipePaletteItem(id, i, effRecipes.get(i), true));
                         if(++shown>=150)break;
                     }
                 }
