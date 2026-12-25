@@ -12,10 +12,13 @@ import net.ncplanner.plannerator.ncpf.module.NCPFModule;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.graph.GraphLink;
 import net.ncplanner.plannerator.planner.graph.GraphNode;
+import net.ncplanner.plannerator.planner.graph.InputGraphNode;
 import net.ncplanner.plannerator.planner.graph.MachineGraphNode;
 import net.ncplanner.plannerator.planner.graph.MultiblockGraphNode;
 import net.ncplanner.plannerator.planner.graph.NodePort;
 import net.ncplanner.plannerator.planner.graph.ProcessingGraph;
+import net.ncplanner.plannerator.planner.graph.RateUnit;
+import net.ncplanner.plannerator.planner.graph.TargetGraphNode;
 import net.ncplanner.plannerator.planner.module.CoreModule;
 import net.ncplanner.plannerator.planner.ncpf.annotation.RegisterWith;
 @RegisterWith(module = CoreModule.class)
@@ -89,6 +92,42 @@ public class ProcessingGraphModule extends NCPFModule{
                 obj.setFloat("x", node.x);
                 obj.setFloat("y", node.y);
                 nodesData.add(obj);
+            }else if(node instanceof TargetGraphNode){
+                TargetGraphNode tNode = (TargetGraphNode)node;
+                int nodeIdx = nodesData.size();
+                nodeIndices.put(node, nodeIdx);
+                NCPFObject obj = new NCPFObject();
+                obj.setString("type", "target");
+                obj.setString("display_name", tNode.displayName);
+                obj.setString("unit", tNode.unit);
+                obj.setDouble("amount", tNode.targetAmount);
+                obj.setString("rate_unit", tNode.rateUnit.name());
+                if(tNode.resource!=null&&!"RF/t".equals(tNode.unit)){
+                    NCPFElement elem = new NCPFElement();
+                    elem.definition = tNode.resource;
+                    obj.setDefinedNCPFObject("resource", elem);
+                }
+                obj.setFloat("x", node.x);
+                obj.setFloat("y", node.y);
+                nodesData.add(obj);
+            }else if(node instanceof InputGraphNode){
+                InputGraphNode iNode = (InputGraphNode)node;
+                int nodeIdx = nodesData.size();
+                nodeIndices.put(node, nodeIdx);
+                NCPFObject obj = new NCPFObject();
+                obj.setString("type", "input");
+                obj.setString("display_name", iNode.displayName);
+                obj.setString("unit", iNode.unit);
+                obj.setDouble("amount", iNode.supplyAmount);
+                obj.setString("rate_unit", iNode.rateUnit.name());
+                if(iNode.resource!=null&&!"RF/t".equals(iNode.unit)){
+                    NCPFElement elem = new NCPFElement();
+                    elem.definition = iNode.resource;
+                    obj.setDefinedNCPFObject("resource", elem);
+                }
+                obj.setFloat("x", node.x);
+                obj.setFloat("y", node.y);
+                nodesData.add(obj);
             }
         }
         for(GraphLink link : graph.links){
@@ -134,12 +173,12 @@ public class ProcessingGraphModule extends NCPFModule{
                     int resolvedIdx = recipeIdx!=null?recipeIdx:0;
                     NCPFMachineRecipesModule mr = Core.project!=null?Core.project.getMachineRecipes():null;
                     if(mr!=null&&mr.machines.containsKey(machineId)){
-                        NCPFMachineRecipesModule.MachineEntry entry = mr.machines.get(machineId);
-                        if(resolvedIdx>=0&&resolvedIdx<entry.recipes.size()){
-                            recipe = entry.recipes.get(resolvedIdx);
-                        }else if(!entry.recipes.isEmpty()){
+                        List<NCPFElement> effRecipes = mr.getEffectiveRecipes(machineId);
+                        if(resolvedIdx>=0&&resolvedIdx<effRecipes.size()){
+                            recipe = effRecipes.get(resolvedIdx);
+                        }else if(!effRecipes.isEmpty()){
                             resolvedIdx = 0;
-                            recipe = entry.recipes.get(0);
+                            recipe = effRecipes.get(0);
                         }
                     }
                     MachineGraphNode mNode = new MachineGraphNode(machineId, resolvedIdx, recipe);
@@ -157,6 +196,44 @@ public class ProcessingGraphModule extends NCPFModule{
                     graph.nodes.add(mNode);
                     node = mNode;
                 }
+            }else if(obj!=null&&"target".equals(obj.getString("type"))){
+                String dn = obj.getString("display_name");
+                String unit = obj.getString("unit");
+                Double amount = obj.getDouble("amount");
+                RateUnit ru = RateUnit.fromName(obj.getString("rate_unit"));
+                net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition res = "RF/t".equals(unit)?NodePort.RF_RESOURCE:null;
+                if(res==null&&obj.containsKey("resource")){
+                    NCPFElement elem = obj.getDefinedNCPFObject("resource", NCPFElement::new);
+                    if(elem!=null)res = elem.definition;
+                }
+                TargetGraphNode tNode = new TargetGraphNode(res, dn, unit, amount!=null?amount:64, ru);
+                Float x = obj.getFloat("x");
+                Float y = obj.getFloat("y");
+                if(x!=null)tNode.x = x;
+                if(y!=null)tNode.y = y;
+                tNode.refreshPorts();
+                tNode.updateLayoutSize();
+                graph.nodes.add(tNode);
+                node = tNode;
+            }else if(obj!=null&&"input".equals(obj.getString("type"))){
+                String dn = obj.getString("display_name");
+                String unit = obj.getString("unit");
+                Double amount = obj.getDouble("amount");
+                RateUnit ru = RateUnit.fromName(obj.getString("rate_unit"));
+                net.ncplanner.plannerator.ncpf.element.NCPFElementDefinition res = "RF/t".equals(unit)?NodePort.RF_RESOURCE:null;
+                if(res==null&&obj.containsKey("resource")){
+                    NCPFElement elem = obj.getDefinedNCPFObject("resource", NCPFElement::new);
+                    if(elem!=null)res = elem.definition;
+                }
+                InputGraphNode iNode = new InputGraphNode(res, dn, unit, amount!=null?amount:64, ru);
+                Float x = obj.getFloat("x");
+                Float y = obj.getFloat("y");
+                if(x!=null)iNode.x = x;
+                if(y!=null)iNode.y = y;
+                iNode.refreshPorts();
+                iNode.updateLayoutSize();
+                graph.nodes.add(iNode);
+                node = iNode;
             }
             loadedNodes.add(node);
         }
