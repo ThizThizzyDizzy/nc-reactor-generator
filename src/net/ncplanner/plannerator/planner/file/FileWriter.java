@@ -10,6 +10,7 @@ import net.ncplanner.plannerator.planner.file.writer.HellrageWriter;
 import net.ncplanner.plannerator.planner.file.writer.LegacyNCPFWriter;
 import net.ncplanner.plannerator.planner.file.writer.NCPFWriter;
 import net.ncplanner.plannerator.planner.file.writer.PNGWriter;
+import net.ncplanner.plannerator.planner.file.writer.SchematicWriter;
 import net.ncplanner.plannerator.planner.ncpf.Project;
 public class FileWriter{
     public static final ArrayList<FormatWriter> formats = new ArrayList<>();
@@ -17,12 +18,14 @@ public class FileWriter{
     public static LegacyNCPFWriter LEGACY_NCPF;
     public static HellrageWriter HELLRAGE;
     public static ImageFormatWriter PNG;
+    public static SchematicWriter SCHEMATIC;
     public static NCPFWriter NCPF = new NCPFWriter();
     static{
         formats.add(HELLRAGE = new HellrageWriter());
         formats.add(LEGACY_NCPF = new LegacyNCPFWriter());
         formats.add(PNG = new PNGWriter());
         formats.add(new BGStringWriter());
+        formats.add(SCHEMATIC = new SchematicWriter());
     }
     public static void write(Project ncpf, OutputStream stream, FormatWriter format){
         format.write(ncpf, stream);
