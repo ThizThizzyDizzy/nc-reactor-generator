@@ -1,11 +1,17 @@
-/.idea
-/*.iml
-/out
+# Desktop build outputs and runtime dependencies.
+/build/
+/dist/
+/out/
+/lib/
+*.class
 
-/errors
-/crash-reports
-/configurations
-/dssl
+/dssl.jar
+/version.version
+/patrons-list.txt
+
+# Plannerator saves, settings, and exports created in the repository root.
+/configurations/
+/dssl/
 /settings.dat
 /smorebank.dat
 /special.dat
@@ -15,16 +21,41 @@
 /*.dssl
 /*.json
 /*.png
-/version.version
-/benchmark.ncpf
-/benchmark.json
-/dssl.jar
-/patrons-list.txt
-
-/dist/
-/build/
 /*.cfg
 
-# NetBeans local settings
-/nbproject/private/
+# Logs and crash reports.
+/errors/
+/crash-reports/
 /logs/
+/*.log
+hs_err_pid*.log
+replay_pid*.log
+
+# Local IDE state, editor backups, and operating-system metadata.
+/nbproject/private/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+
+# Local credentials and private signing material.
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+codenameone_settings.properties
+*.ks
+*.jks
+*.keystore
+*.key
+*.pem
+*.p12
+*.pfx
+*.pkcs12
+credentials.json
+service-account*.json
+secrets/

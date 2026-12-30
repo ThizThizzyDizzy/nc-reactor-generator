@@ -3,6 +3,8 @@ def releaseMetadata = new Properties()
 rootProject.file('release-metadata.properties').withInputStream { releaseMetadata.load(it) }
 def plannerProperties = new Properties()
 new File(rootProject.planneratorDir, 'nbproject/project.properties').withInputStream { plannerProperties.load(it) }
+def plannerVersion = plannerProperties.getProperty('version')
+def metadataSeparator = plannerVersion.contains('+') ? '.' : '+'
 def signingPropertiesFile = file(providers.gradleProperty('releaseSigningProperties').getOrElse(new File(System.getProperty('user.home'), '.local/share/plannerator-android-release/codenameone_settings.properties').path))
 def signingProperties = new Properties()
 if (signingPropertiesFile.isFile()) signingPropertiesFile.withInputStream { signingProperties.load(it) }
@@ -18,7 +20,7 @@ android {
         minSdk 35
         targetSdk 36
         versionCode providers.gradleProperty('releaseVersionCode').getOrElse('1').toInteger()
-        versionName releaseMetadata.getProperty('versionName', plannerProperties.getProperty('version'))
+        versionName "${plannerVersion}${metadataSeparator}${releaseMetadata.getProperty('versionMetadata')}"
         manifestPlaceholders = [appLabel: releaseMetadata.getProperty('displayName')]
     }
     signingConfigs {

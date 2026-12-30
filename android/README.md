@@ -36,7 +36,7 @@ The app loads the standard NuclearCraft configuration and the existing menus/edi
 
 `release-metadata.properties` preserves the verified application ID, display name, previous version name, and signing alias from the Windows project `D:\CodenameOne\NCPlannerTWD`. The original settings and verified `Keychain.ks` backup were retrieved and saved outside Git in `$HOME/.local/share/plannerator-android-release`, with private filesystem permissions. They are required to sign an update with the existing certificate. Never commit these files or credentials.
 
-Debug installs use `net.ncplanner.plannerator.debug` and the ordinary Android debug key, so they do not replace the released app. Release installs use the original `net.ncplanner.plannerator` identity. The Android app version name is set in `release-metadata.properties`; the embedded planner engine keeps its authoritative Plannerator version.
+Debug installs use `net.ncplanner.plannerator.debug` and the ordinary Android debug key, so they do not replace the released app. Release installs use the original `net.ncplanner.plannerator` identity. The Android version name combines the desktop version from `nbproject/project.properties` with the build metadata in `release-metadata.properties`, for example `6.0.0-beta.2+android.0`. Increase `versionCode` for each release, including Android-only rebuilds.
 
 The original settings record version `1.09` but no Android versionCode. Read the highest existing versionCode in Play Console and explicitly provide the next one. The build rejects release packaging without it and the original signing files.
 
