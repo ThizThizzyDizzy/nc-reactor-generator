@@ -1,0 +1,21 @@
+# Gradle / Android generated files.
+.gradle/
+.kotlin/
+build/
+.cxx/
+.externalNativeBuild/
+*.apk
+*.apk.idsig
+*.apks
+*.aab
+*.ap_
+
+# Machine-specific configuration and private signing settings (at any depth).
+local.properties
+gradle.local.properties
+release.local.properties
+signing.properties
+signing.local.properties
+keystore.properties
+# Project-local Gradle properties may contain signing or repository credentials.
+/gradle.properties
