@@ -11,6 +11,7 @@ import net.ncplanner.plannerator.planner.gui.GUI;
 import net.ncplanner.plannerator.planner.gui.Menu;
 import net.ncplanner.plannerator.planner.gui.menu.component.Button;
 import net.ncplanner.plannerator.planner.gui.menu.component.Label;
+import net.ncplanner.plannerator.planner.gui.menu.component.OptionButton;
 import net.ncplanner.plannerator.planner.gui.menu.component.ProgressBar;
 import net.ncplanner.plannerator.planner.gui.menu.component.SingleColumnList;
 import net.ncplanner.plannerator.planner.gui.menu.component.ToggleBox;
@@ -36,6 +37,9 @@ public class MenuSettings extends SettingsMenu{
             return externalConfigTask;
         }
     });
+    private static final double[] GUI_SCALE_VALUES = {0, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4};
+    private static final String[] GUI_SCALE_LABELS = {"Auto", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x", "2.5x", "3x", "4x"};
+    private final OptionButton guiScale;
     private final Button theme;
     private final Button modules;
     private final ToggleBox invertUndoRedo;
@@ -58,6 +62,19 @@ public class MenuSettings extends SettingsMenu{
         addToSidebar(mainMenu3dView = new ToggleBox(0, 0, 0, 48, "Show 3D View", true).setTooltip("Show 3D view on the Main Menu"));
         mainMenu3dView.onChange((use3DView) -> {
             Core.mainMenu3dView = use3DView;
+        });
+        addToSidebar(guiScale = new OptionButton(0, 0, 0, 48, "GUI Scale", true, getGuiScaleIndex(Core.guiScale), GUI_SCALE_LABELS){
+            {
+                textInset = 5;
+            }
+            @Override
+            public String getSelectedString(){
+                if(currentIndex==0)return "Auto ("+formatGuiScale(Core.getAutoGuiScale())+")";
+                return super.getSelectedString();
+            }
+        }.setTooltip("Scale all text and UI elements\nLeft-click to increase, right-click to decrease\nAuto selects a scale based on window resolution"));
+        guiScale.onChange(() -> {
+            Core.guiScale = GUI_SCALE_VALUES[guiScale.getIndex()];
         });
         addToSidebar(modules = new Button(0, 0, 0, 48, "Modules", true));
         modules.addAction(() -> {
@@ -147,6 +164,7 @@ public class MenuSettings extends SettingsMenu{
         vsync.isToggledOn = Core.vsync;
         rememberConfig.isToggledOn = Core.rememberConfig;
         mainMenu3dView.isToggledOn = Core.mainMenu3dView;
+        guiScale.setIndex(getGuiScaleIndex(Core.guiScale));
         currentConfigLabel.text = "Current Configuration: "+Core.project.getConfigName();
         int active = 0;
         int total = 0;
@@ -184,5 +202,22 @@ public class MenuSettings extends SettingsMenu{
         save.y = load.y = modify.y = currentConfigLabel.y+currentConfigLabel.height;
         externalConfigBar.y = save.y+save.height;
         super.render2d(deltaTime);
+    }
+    private static int getGuiScaleIndex(double scale){
+        if(scale<=0)return 0;
+        int best = 1;
+        double bestDiff = Double.MAX_VALUE;
+        for(int i = 1; i<GUI_SCALE_VALUES.length; i++){
+            double diff = Math.abs(GUI_SCALE_VALUES[i]-scale);
+            if(diff<bestDiff){
+                bestDiff = diff;
+                best = i;
+            }
+        }
+        return best;
+    }
+    private static String formatGuiScale(double scale){
+        if(Math.abs(scale-Math.round(scale))<1e-6)return Math.round(scale)+"x";
+        return scale+"x";
     }
 }

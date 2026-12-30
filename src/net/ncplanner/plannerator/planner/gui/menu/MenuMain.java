@@ -69,12 +69,13 @@ public class MenuMain extends Menu{
         }
         @Override
         public void render2d(double deltaTime){
-            setSelectedIndex(0);
+            if(!isDown)setSelectedIndex(0);
             super.render2d(deltaTime);
         }
     });
     private Button saveFile = add(new Button("Save", false).setTooltip("Save all multiblocks to a file"));
     private Button loadFile = add(new Button("Load", false).setTooltip("Load a file, replacing all current multiblocks"));
+    private Button graphButton = add(new Button("Connect Multiblocks", true, true).setTooltip("Connect multiblock inputs and outputs"));
     private Button editMetadata = add(new Button("", true).setTooltip("Edit metadata"));
     private Button vr = new Button("VR", true).setTooltip("Enter VR");
     private Button settings = add(new Button("", true){
@@ -329,6 +330,10 @@ public class MenuMain extends Menu{
             metadating = true;
             forceMetaUpdate = true;
         });
+        graphButton.addAction(() -> {
+            float sidebarW = Math.max(200, Math.min(270, gui.getWidth()*0.2f));
+            gui.open(new MenuTransition(gui, this, new MenuGraph(gui, this), MenuTransition.SplitTransitionX.slideIn(sidebarW/gui.getWidth()), 5));
+        });
         settings.addAction(() -> {
             gui.open(new MenuTransition(gui, this, new MenuSettings(gui, this), MenuTransition.SplitTransitionX.slideIn(384f/gui.getWidth()), 5));
         });
@@ -353,6 +358,7 @@ public class MenuMain extends Menu{
                     ((OverhaulTurbine)m).inputs.remove(multiblock);
                 }
             }
+            Core.graph.removeMultiblock(multiblock);
             Core.multiblocks.remove(multiblock);
             Core.saved = false;
             onOpened();
@@ -362,10 +368,12 @@ public class MenuMain extends Menu{
             try{
                 if(selected instanceof OverhaulSFR){
                     OverhaulMSR msr = ((OverhaulSFR) selected).convertToMSR();
+                    Core.graph.removeMultiblock(selected);
                     Core.multiblocks.set(Core.multiblocks.indexOf(selected), msr);
                     Core.saved = false;
                 }else if(selected instanceof OverhaulMSR){
                     OverhaulSFR sfr = ((OverhaulMSR) selected).convertToSFR();
+                    Core.graph.removeMultiblock(selected);
                     Core.multiblocks.set(Core.multiblocks.indexOf(selected), sfr);
                     Core.saved = false;
                 }
@@ -494,7 +502,7 @@ public class MenuMain extends Menu{
         if(!pendingWrites.isEmpty()){
             pendingWrites.dequeue().write();
         }
-        convertOverhaulMSFR.x = editMetadata.x = gui.getWidth()/3;
+        convertOverhaulMSFR.x = graphButton.x = editMetadata.x = gui.getWidth()/3;
         exportMain.width = importFile.width = exportMultiblock.width = saveFile.width = loadFile.width = gui.getWidth()/12;
         exportMultiblock.x = importFile.width;
         saveFile.x = exportMultiblock.x+exportMultiblock.width;
@@ -523,17 +531,26 @@ public class MenuMain extends Menu{
         addMultiblock.x = gui.getWidth()/3-gui.getHeight()/16;
         addMultiblock.y = gui.getHeight()/16;
         addMultiblock.width = addMultiblock.height = gui.getHeight()/16;
-        convertOverhaulMSFR.width = editMetadata.width+(Core.vr?vr.width:0);
+        float actionRowWidth = editMetadata.width+(Core.vr?vr.width:0);
+        graphButton.y = addMultiblock.y;
+        graphButton.height = addMultiblock.height;
         convertOverhaulMSFR.y = addMultiblock.y;
         if(getSelectedMultiblock() instanceof OverhaulSFR){
+            graphButton.width = actionRowWidth/2;
+            convertOverhaulMSFR.x = graphButton.x+graphButton.width;
+            convertOverhaulMSFR.width = actionRowWidth-graphButton.width;
             convertOverhaulMSFR.enabled = Core.project.conglomeration.hasConfiguration(OverhaulMSRConfiguration::new)&&!(adding||metadating)&&Core.isControlPressed();
             convertOverhaulMSFR.text = "Convert to MSR (Hold Control)";
             convertOverhaulMSFR.setTooltip("Convert the currently selected multiblock to an Overhaul MSR\nWARNING: All fuels will be converted to their Flouride counterparts");
         }else if(getSelectedMultiblock() instanceof OverhaulMSR){
+            graphButton.width = actionRowWidth/2;
+            convertOverhaulMSFR.x = graphButton.x+graphButton.width;
+            convertOverhaulMSFR.width = actionRowWidth-graphButton.width;
             convertOverhaulMSFR.enabled = Core.project.conglomeration.hasConfiguration(OverhaulSFRConfiguration::new)&&!(adding||metadating)&&Core.isControlPressed();
             convertOverhaulMSFR.text = "Convert to SFR (Hold Control)";
             convertOverhaulMSFR.setTooltip("Convert the currently selected multiblock to an Overhaul SFR\nWARNING: All fuels will be converted to their Oxide counterparts");
         }else{
+            graphButton.width = actionRowWidth;
             convertOverhaulMSFR.enabled = false;
             convertOverhaulMSFR.y = -convertOverhaulMSFR.height*100;
             convertOverhaulMSFR.width = 0;
@@ -541,14 +558,23 @@ public class MenuMain extends Menu{
         credits.y = gui.getHeight()-credits.height;
         credits.x = gui.getWidth()-credits.width;
         addMultiblock.enabled = !(adding||metadating);
+        graphButton.enabled = !(adding||metadating);
         editMetadata.enabled = !(adding||metadating);
         settings.enabled = !(adding||metadating);
         buttonSidePanel.enabled = !(adding||metadating);
         vr.enabled = !(adding||metadating);
         importFile.enabled = !(adding||metadating);
         exportMain.enabled = !(adding||metadating)&&multiblocks.getSelectedIndex()!=-1;
-        for(Component c : exportMultiblock.components){
-            if(c instanceof Button)((Button)c).enabled = !(adding||metadating)&&multiblocks.getSelectedIndex()!=-1;
+        Multiblock selectedForExport = getSelectedMultiblock();
+        for(int i = 0; i<exportMultiblock.allComponents.size(); i++){
+            Component c = exportMultiblock.allComponents.get(i);
+            if(c instanceof Button&&c!=exportMain){
+                boolean supported = selectedForExport!=null;
+                if(supported&&i-1>=0&&i-1<FileWriter.formats.size()){
+                    supported = FileWriter.formats.get(i-1).isMultiblockSupported(selectedForExport);
+                }
+                ((Button)c).enabled = !(adding||metadating)&&multiblocks.getSelectedIndex()!=-1&&supported;
+            }
         }
         saveFile.enabled = !Core.multiblocks.isEmpty()&&!(adding||metadating);
         loadFile.enabled = !(adding||metadating);
@@ -566,13 +592,45 @@ public class MenuMain extends Menu{
         multiblockCancel.height = gui.getHeight()/10*addScale;
         multiblockCancel.x = gui.getWidth()/2-multiblockCancel.width/2;
         multiblockCancel.y = gui.getHeight()-gui.getHeight()/8*1.5f-multiblockCancel.height/2;
-        for(int i = 0; i<multiblockButtons.size(); i++){
-            Button button = multiblockButtons.get(i);
-            float midX = gui.getWidth()/(multiblockButtons.size()+1f)*(i+1);
-            float midY = gui.getHeight()/2-multiblockCancel.height;
-            button.width = button.height = gui.getWidth()/multiblockButtons.size()/2*addScale;
-            button.x = midX-button.width/2;
-            button.y = midY-button.height/2;
+        int count = multiblockButtons.size();
+        if(count>0){
+            float gapRatio = 0.14f;
+            float topY = gui.getHeight()/8f;
+            float cancelTop = gui.getHeight()-gui.getHeight()/8f*1.5f-gui.getHeight()/20f;
+            float bottomY = cancelTop-gui.getHeight()/24f;
+            float availW = gui.getWidth()*0.88f;
+            float availH = Math.max(1, bottomY-topY);
+            float maxCap = gui.getHeight()*0.42f;
+            int rows = 1;
+            int cols = count;
+            float baseSize = 0;
+            for(int r = 1; r<=count; r++){
+                int c = (int)Math.ceil(count/(double)r);
+                float maxW = availW/(c+(c-1)*gapRatio);
+                float maxH = availH/(r+(r-1)*gapRatio);
+                float size = Math.min(Math.min(maxW, maxH), maxCap);
+                if(size>baseSize){
+                    baseSize = size;
+                    rows = r;
+                    cols = c;
+                }
+            }
+            float gap = baseSize*gapRatio;
+            float totalH = rows*baseSize+(rows-1)*gap;
+            float startY = topY+(availH-totalH)/2f;
+            for(int i = 0; i<count; i++){
+                Button button = multiblockButtons.get(i);
+                int row = i/cols;
+                int col = i%cols;
+                int rowCols = Math.min(cols, count-row*cols);
+                float rowW = rowCols*baseSize+(rowCols-1)*gap;
+                float startX = (gui.getWidth()-rowW)/2f;
+                float midX = startX+col*(baseSize+gap)+baseSize/2f;
+                float midY = startY+row*(baseSize+gap)+baseSize/2f;
+                button.width = button.height = baseSize*addScale;
+                button.x = midX-button.width/2f;
+                button.y = midY-button.height/2f;
+            }
         }
         sidePanel.y = buttonSidePanel.y+buttonSidePanel.height;
         sidePanel.width = editMetadata.width/2;

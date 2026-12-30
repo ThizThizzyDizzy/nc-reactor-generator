@@ -335,6 +335,7 @@ public class Block extends AbstractBlock{
         copy.efficiency = efficiency;
         copy.cluster = cluster;//TODO probably shouldn't do that
         //TODO vessel groups on the copy?
+        copyMultipartTo(copy);
         return copy;
     }
     public boolean isCasing(){

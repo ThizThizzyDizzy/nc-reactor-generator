@@ -1,0 +1,78 @@
+{
+    "version": 1,
+    "configuration": {},
+    "addons": [],
+    "designs": [],
+    "modules": {
+        "plannerator:generator_settings": {
+            "settings": {
+                "name": "Cooling Rate",
+                "parameters": [
+                    {
+                        "name": "Condenser Count",
+                        "type": "int",
+                        "value": 4
+                    },
+                    {
+                        "name": "Timeout (ms)",
+                        "type": "int",
+                        "value": 3000
+                    }
+                ],
+                "stages": [
+                    {
+                        "steps": [
+                            {
+                                "type": "single",
+                                "mutator": {
+                                    "type": "nuclearcraft:overhaul_condenser:random_tube",
+                                    "indicies": []
+                                }
+                            }
+                        ],
+                        "priorities": [
+                            {
+                                "conditions": [],
+                                "operator": {
+                                    "type": "operator",
+                                    "operator": "subtract",
+                                    "v1": {
+                                        "type": "variable",
+                                        "variable": "multiblock.Error Count"
+                                    },
+                                    "v2": {
+                                        "type": "variable",
+                                        "variable": "multiblock2.Error Count"
+                                    }
+                                }
+                            },
+                            {
+                                "conditions": [],
+                                "operator": {
+                                    "type": "operator",
+                                    "operator": "subtract",
+                                    "v1": {
+                                        "type": "variable",
+                                        "variable": "multiblock2.Total Cooling Rate"
+                                    },
+                                    "v2": {
+                                        "type": "variable",
+                                        "variable": "multiblock.Total Cooling Rate"
+                                    }
+                                }
+                            }
+                        ],
+                        "stage_transitions": [],
+                        "step_transitions": [
+                            {
+                                "target_stage": 0,
+                                "target_step": 0,
+                                "conditions": []
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+    }
+}

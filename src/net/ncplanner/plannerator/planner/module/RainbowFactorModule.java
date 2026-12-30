@@ -9,6 +9,7 @@ import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.multiblock.editor.action.SetblockAction;
 import net.ncplanner.plannerator.multiblock.generator.Priority;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.OverhaulMSR;
+import net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.OverhaulPBR;
 import net.ncplanner.plannerator.multiblock.overhaul.fissionsfr.OverhaulSFR;
 import net.ncplanner.plannerator.multiblock.overhaul.fusion.OverhaulFusionReactor;
 import net.ncplanner.plannerator.multiblock.overhaul.turbine.OverhaulTurbine;
@@ -68,6 +69,18 @@ public class RainbowFactorModule extends Module<Float>{
             }
             return unique.size()/totalSinks;
         }
+        if(m instanceof OverhaulPBR){
+            float totalCoolers = 0;
+            for(net.ncplanner.plannerator.planner.ncpf.configuration.overhaulPBR.BlockElement b : ((OverhaulPBR)m).getSpecificConfiguration().blocks){
+                if(b.cooler!=null)totalCoolers++;
+            }
+            Set<net.ncplanner.plannerator.planner.ncpf.configuration.overhaulPBR.BlockElement> unique = new HashSet<>();
+            for(net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block b : ((OverhaulPBR)m).getBlocks()){
+                if(!b.isActive())continue;
+                if(b.isCooler())unique.add(b.template);
+            }
+            return unique.size()/totalCoolers;
+        }
         if(m instanceof OverhaulTurbine){
             float totalCoils = 0;
             for(net.ncplanner.plannerator.planner.ncpf.configuration.overhaulTurbine.BlockElement b : ((OverhaulTurbine)m).getSpecificConfiguration().blocks){
@@ -121,6 +134,14 @@ public class RainbowFactorModule extends Module<Float>{
             priorities.add(new Priority<OverhaulMSR>("Rainbow", false, true){
                 @Override
                 protected double doCompare(OverhaulMSR main, OverhaulMSR other){
+                    return (float)main.moduleData.get(that)-(float)other.moduleData.get(that);
+                }
+            });
+        }
+        if(multiblock instanceof OverhaulPBR){
+            priorities.add(new Priority<OverhaulPBR>("Rainbow", false, true){
+                @Override
+                protected double doCompare(OverhaulPBR main, OverhaulPBR other){
                     return (float)main.moduleData.get(that)-(float)other.moduleData.get(that);
                 }
             });
@@ -334,6 +355,10 @@ public class RainbowFactorModule extends Module<Float>{
             if(block instanceof net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.Block){
                 net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.Block b = (net.ncplanner.plannerator.multiblock.overhaul.fissionmsr.Block)block;
                 isRainbowable = b.template.heater!=null;
+            }
+            if(block instanceof net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block){
+                net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block b = (net.ncplanner.plannerator.multiblock.overhaul.fissionpbr.Block)block;
+                isRainbowable = b.template.cooler!=null;
             }
             if(block instanceof net.ncplanner.plannerator.multiblock.overhaul.turbine.Block){
                 net.ncplanner.plannerator.multiblock.overhaul.turbine.Block b = (net.ncplanner.plannerator.multiblock.overhaul.turbine.Block)block;

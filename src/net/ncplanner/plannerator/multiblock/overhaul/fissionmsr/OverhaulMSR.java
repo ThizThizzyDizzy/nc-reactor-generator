@@ -2112,6 +2112,7 @@ public class OverhaulMSR extends CuboidalMultiblock<Block>{
                 design.heaterRecipes[pos.x][pos.y][pos.z] = block.heaterRecipe;
             }
         });
+        design.multipart = net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign.extractMultipart(this);
         return design;
     }
 }

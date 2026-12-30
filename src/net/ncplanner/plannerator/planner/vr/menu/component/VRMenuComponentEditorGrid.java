@@ -1,6 +1,9 @@
 package net.ncplanner.plannerator.planner.vr.menu.component;
+import static com.thizthizzydizzy.dizzyengine.platform.GL.glDepthMask;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.function.Function;
 import net.ncplanner.plannerator.graphics.PlanneratorRenderer;
 import net.ncplanner.plannerator.multiblock.AbstractBlock;
@@ -84,6 +87,16 @@ public class VRMenuComponentEditorGrid extends VRMenuComponent{
                 else deviceover.put(id, mouseover);
             }
         }
+        boolean isFusion = multiblock instanceof OverhaulFusionReactor;
+        HashSet<BlockPos> decalPositions = null;
+        if(!multiblock.decals.isEmpty()){
+            decalPositions = new HashSet<>();
+            for(Object o : multiblock.decals){
+                decalPositions.add(((Decal)o).pos);
+            }
+        }
+        final HashSet<BlockPos> decalPosSet = decalPositions;
+        ArrayList<BlockPos> transparentPositions = new ArrayList<>();
         multiblock.forEachPosition((ps) -> {//solid stuff
             BlockPos pos = (BlockPos)ps;
             AbstractBlock block = multiblock.getBlock(pos);
@@ -94,15 +107,29 @@ public class VRMenuComponentEditorGrid extends VRMenuComponent{
             float Y = y*blockSize;
             float Z = z*blockSize;
             float border = blockSize/16;
+            boolean hasTransparent = false;
             if(block!=null){
-                block.render(renderer, X, Y, Z, blockSize, blockSize, blockSize, overlays, 1, multiblock, (t) -> {
-                    if(!multiblock.contains(pos.offset(t)))return true;
-                    AbstractBlock b = multiblock.getBlock(pos.offset(t));
-                    return b==null;
-                });
+                if(Core.hasAlpha(block.getTexture())||Core.hasAlpha(block.getBaseTexture())){
+                    hasTransparent = true;
+                }else{
+                    block.render(renderer, X, Y, Z, blockSize, blockSize, blockSize, overlays, 1, multiblock, (t) -> {
+                        if(!multiblock.contains(pos.offset(t)))return true;
+                        AbstractBlock b = multiblock.getBlock(pos.offset(t));
+                        return block.shouldRenderFace(b);
+                    });
+                }
+                if(!hasTransparent&&block.hasRecipes()){
+                    for(int id : editor.editorTools.keySet()){
+                        if(block.getRecipe()==editor.getSelectedBlockRecipe(id)){
+                            hasTransparent = true;
+                            break;
+                        }
+                    }
+                }
             }
             for(int id : editor.editorTools.keySet()){
                 if(isSelected(id, pos)){
+                    hasTransparent = true;
                     renderer.setColor(editor.convertToolColor(Core.theme.getSelectionColor(), id));
                     renderer.drawCubeOutline(X-border, Y-border, Z-border, X+blockSize+border, Y+blockSize+border, Z+blockSize+border, border, (t) -> {
                         boolean d1 = isSelected(id, pos.offset(t[0]));
@@ -120,16 +147,7 @@ public class VRMenuComponentEditorGrid extends VRMenuComponent{
                 for(Suggestion s : editor.getSuggestions()){
                     if(s.affects(pos)){
                         if(s.selected&&s.result!=null){
-                            AbstractBlock b = s.result.getBlock(pos);
-                            renderer.setWhite(resonatingAlpha+.5f);
-                            float brdr = blockSize/64;
-                            if(b==null){
-                                renderer.drawCube(X-brdr, Y-brdr, Z-brdr, blockSize+brdr, blockSize+brdr, blockSize+brdr, null);
-                            }else{
-                                b.render(renderer, X, Y, Z, blockSize, blockSize, blockSize, null, resonatingAlpha+.5f, s.result, (t) -> {
-                                    return true;
-                                });
-                            }
+                            hasTransparent = true;
                         }
                         if(s.selected)selected = true;
                         edgeFuncs.add((t) -> {
@@ -152,6 +170,23 @@ public class VRMenuComponentEditorGrid extends VRMenuComponent{
                     return false;
                 });
             }
+            if(!hasTransparent){
+                if(isFusion&&((OverhaulFusionReactor)multiblock).getLocationCategory(pos)==OverhaulFusionReactor.LocationCategory.PLASMA){
+                    hasTransparent = true;
+                }else if(decalPosSet!=null&&decalPosSet.contains(pos)){
+                    hasTransparent = true;
+                }else{
+                    for(int id : editor.editorTools.keySet()){
+                        if(editor.isControlPressed(id)&&editor.getSelectedTool(id).isEditTool()){
+                            if(block==null||(editor.isShiftPressed(id)&&block.canBeQuickReplaced())){
+                                hasTransparent = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if(hasTransparent)transparentPositions.add(pos);
         });
         synchronized(deviceover){
             for(int id : deviceover.keySet()){
@@ -183,62 +218,94 @@ public class VRMenuComponentEditorGrid extends VRMenuComponent{
                 }
             }
         }
-        multiblock.forEachPosition((ps) -> {//transparent stuff
-            BlockPos pos = (BlockPos)ps;
-            AbstractBlock block = multiblock.getBlock(pos);
-            final int x = pos.x;
-            final int y = pos.y;
-            final int z = pos.z;
-            float X = x*blockSize;
-            float Y = y*blockSize;
-            float Z = z*blockSize;
-            float border = blockSize/16;
-            if(block!=null){
-                if(block.hasRecipes()){
-                    for(int id : editor.editorTools.keySet()){
-                        if(block.getRecipe()==editor.getSelectedBlockRecipe(id)){
-                            renderer.setColor(editor.convertToolColor(Core.theme.getSelectionColor(), id), resonatingAlpha);
-                            renderer.drawCube(X-border/4, Y-border/4, Z-border/4, X+blockSize+border/4, Y+blockSize+border/4, Z+blockSize+border/4, null);
+        Matrix4f modelView = PlanneratorRenderer.getModelViewMatrix();
+        boolean isOrtho = PlanneratorRenderer.isOrthoProjection();
+        Collections.sort(transparentPositions, (BlockPos o1, BlockPos o2) -> Float.compare(
+                PlanneratorRenderer.getDepthSortKey(modelView, isOrtho, (o1.x+.5f)*blockSize, (o1.y+.5f)*blockSize, (o1.z+.5f)*blockSize),
+                PlanneratorRenderer.getDepthSortKey(modelView, isOrtho, (o2.x+.5f)*blockSize, (o2.y+.5f)*blockSize, (o2.z+.5f)*blockSize)));
+        glDepthMask(false);
+        try{
+            for(BlockPos pos : transparentPositions){//transparent stuff
+                AbstractBlock block = multiblock.getBlock(pos);
+                final int x = pos.x;
+                final int y = pos.y;
+                final int z = pos.z;
+                float X = x*blockSize;
+                float Y = y*blockSize;
+                float Z = z*blockSize;
+                float border = blockSize/16;
+                if(block!=null&&(Core.hasAlpha(block.getTexture())||Core.hasAlpha(block.getBaseTexture()))){
+                    block.render(renderer, X, Y, Z, blockSize, blockSize, blockSize, overlays, 1, multiblock, (t) -> {
+                        if(!multiblock.contains(pos.offset(t)))return true;
+                        AbstractBlock b = multiblock.getBlock(pos.offset(t));
+                        return block.shouldRenderFace(b);
+                    });
+                }
+                if(block!=null){
+                    if(block.hasRecipes()){
+                        for(int id : editor.editorTools.keySet()){
+                            if(block.getRecipe()==editor.getSelectedBlockRecipe(id)){
+                                renderer.setColor(editor.convertToolColor(Core.theme.getSelectionColor(), id), resonatingAlpha);
+                                renderer.drawCube(X-border/4, Y-border/4, Z-border/4, X+blockSize+border/4, Y+blockSize+border/4, Z+blockSize+border/4, null);
+                            }
                         }
                     }
                 }
-            }
-            if(multiblock instanceof OverhaulFusionReactor&&((OverhaulFusionReactor)multiblock).getLocationCategory(pos)==OverhaulFusionReactor.LocationCategory.PLASMA){
-                renderer.setWhite();
-                renderer.drawCube(X, Y, Z, X+blockSize, Y+blockSize, Z+blockSize, TextureManager.getImageRaw("/textures/overhaul/fusion/plasma.png"), (t) -> {
-                    AbstractBlock b = multiblock.getBlock(pos.offset(t));
-                    return b==null&&((OverhaulFusionReactor)multiblock).getLocationCategory(pos.offset(t))!=OverhaulFusionReactor.LocationCategory.PLASMA;
-                });
-            }
-            for(int id : editor.editorTools.keySet()){
-                if(editor.isControlPressed(id)&&editor.getSelectedTool(id).isEditTool()){
-                    if(block==null||(editor.isShiftPressed(id)&&block.canBeQuickReplaced())){
-                        if(editorSpace.isSpaceValid(editor.getSelectedBlock(id), pos)&&multiblock.isValid(editor.getSelectedBlock(id), pos)){
-                            editor.getSelectedBlock(id).render(renderer, X, Y, Z, blockSize, blockSize, blockSize, null, resonatingAlpha, null, (t) -> {
+                if(isFusion&&((OverhaulFusionReactor)multiblock).getLocationCategory(pos)==OverhaulFusionReactor.LocationCategory.PLASMA){
+                    renderer.setWhite();
+                    renderer.drawCube(X, Y, Z, X+blockSize, Y+blockSize, Z+blockSize, TextureManager.getImageRaw("/textures/overhaul/fusion/plasma.png"), (t) -> {
+                        AbstractBlock b = multiblock.getBlock(pos.offset(t));
+                        return b==null&&((OverhaulFusionReactor)multiblock).getLocationCategory(pos.offset(t))!=OverhaulFusionReactor.LocationCategory.PLASMA;
+                    });
+                }
+                for(Suggestion s : editor.getSuggestions()){
+                    if(s.affects(pos)&&s.selected&&s.result!=null){
+                        AbstractBlock b = s.result.getBlock(pos);
+                        renderer.setWhite(resonatingAlpha+.5f);
+                        float brdr = blockSize/64;
+                        if(b==null){
+                            renderer.drawCube(X-brdr, Y-brdr, Z-brdr, blockSize+brdr, blockSize+brdr, blockSize+brdr, null);
+                        }else{
+                            b.render(renderer, X, Y, Z, blockSize, blockSize, blockSize, null, resonatingAlpha+.5f, s.result, (t) -> {
                                 return true;
                             });
                         }
                     }
                 }
-            }
-            for(Object o : multiblock.decals){
-                Decal decal = (Decal)o;
-                if(decal.pos.equals(pos)){
-                    decal.render3D(renderer, X, Y, Z, blockSize);
+                for(int id : editor.editorTools.keySet()){
+                    if(editor.isControlPressed(id)&&editor.getSelectedTool(id).isEditTool()){
+                        if(block==null||(editor.isShiftPressed(id)&&block.canBeQuickReplaced())){
+                            if(editorSpace.isSpaceValid(editor.getSelectedBlock(id), pos)&&multiblock.isValid(editor.getSelectedBlock(id), pos)){
+                                editor.getSelectedBlock(id).render(renderer, X, Y, Z, blockSize, blockSize, blockSize, null, resonatingAlpha, null, (t) -> {
+                                    return true;
+                                });
+                            }
+                        }
+                    }
+                }
+                if(decalPosSet!=null&&decalPosSet.contains(pos)){
+                    for(Object o : multiblock.decals){
+                        Decal decal = (Decal)o;
+                        if(decal.pos.equals(pos)){
+                            decal.render3D(renderer, X, Y, Z, blockSize);
+                        }
+                    }
+                }
+                for(int id : editor.editorTools.keySet()){
+                    if(isSelected(id, pos)){
+                        renderer.setColor(editor.convertToolColor(Core.theme.getSelectionColor(), id), .5f);
+                        renderer.drawCube(X-border/4, Y-border/4, Z-border/4, X+blockSize+border/4, Y+blockSize+border/4, Z+blockSize+border/4, null, (t) -> {
+                            AbstractBlock o = multiblock.getBlock(pos.offset(t));
+                            return !isSelected(id, pos.offset(t))&&o==null;
+                        });
+                    }
                 }
             }
-            for(int id : editor.editorTools.keySet()){
-                if(isSelected(id, pos)){
-                    renderer.setColor(editor.convertToolColor(Core.theme.getSelectionColor(), id), .5f);
-                    renderer.drawCube(X-border/4, Y-border/4, Z-border/4, X+blockSize+border/4, Y+blockSize+border/4, Z+blockSize+border/4, null, (t) -> {
-                        AbstractBlock o = multiblock.getBlock(pos.offset(t));
-                        return !isSelected(id, pos.offset(t))&&o==null;
-                    });
-                }
+            for(int i : editor.editorTools.keySet()){
+                editor.getSelectedTool(i).drawVRGhosts(renderer, editorSpace, 0, 0, 0, width, height, depth, blockSize, (editor.getSelectedBlock(i)==null?null:editor.getSelectedBlock(i).getTexture()));
             }
-        });
-        for(int i : editor.editorTools.keySet()){
-            editor.getSelectedTool(i).drawVRGhosts(renderer, editorSpace, 0, 0, 0, width, height, depth, blockSize, (editor.getSelectedBlock(i)==null?null:editor.getSelectedBlock(i).getTexture()));
+        }finally{
+            glDepthMask(true);
         }
     }
     @Override

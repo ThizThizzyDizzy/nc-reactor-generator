@@ -27,6 +27,7 @@ public class OverhaulSFRDesign extends MultiblockDesign<NCPFOverhaulSFRDesign, O
     public BlockElement[][][] design;
     public Fuel[][][] fuels;
     public IrradiatorRecipe[][][] irradiatorRecipes;
+    public int[][][][] multipart;
     public OverhaulSFRDesign(NCPFFile file){
         super(file);
         definition = new NCPFOverhaulSFRDesign(file);
@@ -36,6 +37,7 @@ public class OverhaulSFRDesign extends MultiblockDesign<NCPFOverhaulSFRDesign, O
         design = new BlockElement[x+2][y+2][z+2];
         fuels = new Fuel[x+2][y+2][z+2];
         irradiatorRecipes = new IrradiatorRecipe[x+2][y+2][z+2];
+        multipart = new int[x+2][y+2][z+2][];
     }
     @Override
     public void convertFromObject(NCPFObject ncpf){
@@ -44,12 +46,14 @@ public class OverhaulSFRDesign extends MultiblockDesign<NCPFOverhaulSFRDesign, O
         match3DArray(definition.design, design = new BlockElement[definition.design.length][definition.design[0].length][definition.design[0][0].length], file.getConfiguration(OverhaulSFRConfiguration::new).blocks);
         match3DArrayConditional(definition.blockRecipes, fuels = new Fuel[definition.design.length][definition.design[0].length][definition.design[0][0].length], design, (BlockElement cell)->matchElement(cell).fuels, (BlockElement cell)->matchModule(cell, FuelCellModule::new));
         match3DArrayConditional(definition.blockRecipes, irradiatorRecipes = new IrradiatorRecipe[definition.design.length][definition.design[0].length][definition.design[0][0].length], design, (BlockElement irradiator)->matchElement(irradiator).irradiatorRecipes, (BlockElement irradiator)->matchModule(irradiator, IrradiatorModule::new));
+        multipart = cloneMultipart(definition.multipart, design.length, design[0].length, design[0][0].length);
     }
     @Override
     public void convertToObject(NCPFObject ncpf){
         definition.coolantRecipe = coolantRecipe;
         definition.design = design;
         definition.blockRecipes = combine3DArraysInto(definition.blockRecipes = new NCPFElement[design.length][design[0].length][design[0][0].length], fuels, irradiatorRecipes);
+        definition.multipart = multipart;
         super.convertToObject(ncpf);
     }
     public BlockElement matchElement(BlockElement block){
@@ -71,6 +75,7 @@ public class OverhaulSFRDesign extends MultiblockDesign<NCPFOverhaulSFRDesign, O
                     Block block = new Block(file.conglomeration, new BlockPos(x, y, z), design[x][y][z]);
                     block.fuel = fuels[x][y][z];
                     block.irradiatorRecipe = irradiatorRecipes[x][y][z];
+                    applyMultipart(block, multipart, x, y, z);
                     sfr.setBlock(new BlockPos(x, y, z), block);
                 }
             }
@@ -80,10 +85,12 @@ public class OverhaulSFRDesign extends MultiblockDesign<NCPFOverhaulSFRDesign, O
     @Override
     public void convertElements(){
         OverhaulSFRConfiguration config = file.getConfiguration(OverhaulSFRConfiguration::new);
+        net.ncplanner.plannerator.ncpf.module.NCPFMultipartModule[][][] oldDefs = snapshotMultipartDefs(design);
         convertElements(design, config);
         convertRecipes(design, fuels, (b)->b.fuels, config);
         convertRecipes(design, irradiatorRecipes, (b)->b.irradiatorRecipes, config);
         coolantRecipe = convertElement(coolantRecipe, config);
+        remapMultipart(multipart, oldDefs, design);
     }
     @Override
     public Set<NCPFElementDefinition> getElements(){

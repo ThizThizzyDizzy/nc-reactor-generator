@@ -37,36 +37,57 @@ public class PlanneratorMenu extends Menu{
             glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);
         }
         Core.render2d(new PlanneratorRenderer(), deltaTime);
-        content.render2d(deltaTime);
+        try{
+            content.render2d(deltaTime);
+        }catch(Exception ex){
+            String sig = ex.getClass().getName()+":"+ex.getMessage();
+            if(!sig.equals(lastRenderError)){
+                lastRenderError = sig;
+                handleUiException("Render error", ex);
+            }
+        }
+    }
+    private String lastRenderError = null;
+    private static void handleUiException(String context, Exception ex){
+        Core.warning(context+": "+(ex.getMessage()!=null?ex.getMessage():ex.getClass().getSimpleName()), ex);
     }
     @Override
     public void onResize(Vector2f size){content.width=content.gui.getWidth();content.height=content.gui.getHeight();}
     @Override
-    public void onChar(int id,int codepoint){content.onCharTyped((char)codepoint);}
-    @Override
-    public void onCharMods(int id,int codepoint,int mods){content.onCharTypedWithModifiers((char)codepoint,mods);}
-    @Override
-    public void onCursorPos(int id,double x,double y){
-        x=x*MenuCalibrateCursor.xMult/MenuCalibrateCursor.xGUIScale+MenuCalibrateCursor.xOff;
-        y=y*MenuCalibrateCursor.yMult/MenuCalibrateCursor.yGUIScale+MenuCalibrateCursor.yOff;
-        content.gui.mouseX=x;content.gui.mouseY=y;
-        content.onCursorMoved(x,y);
+    public void onChar(int id,int codepoint){
+        try{content.onCharTyped((char)codepoint);}catch(Exception ex){handleUiException("Input error", ex);}
     }
     @Override
-    public void onKey(int id,int key,int scancode,int action,int mods){content.onKeyEvent(key,scancode,action,mods);}
+    public void onCharMods(int id,int codepoint,int mods){
+        try{content.onCharTypedWithModifiers((char)codepoint,mods);}catch(Exception ex){handleUiException("Input error", ex);}
+    }
+    @Override
+    public void onCursorPos(int id,double x,double y){
+        double scale=Core.getEffectiveGuiScale();
+        x=(x*MenuCalibrateCursor.xMult/MenuCalibrateCursor.xGUIScale+MenuCalibrateCursor.xOff)/scale;
+        y=(y*MenuCalibrateCursor.yMult/MenuCalibrateCursor.yGUIScale+MenuCalibrateCursor.yOff)/scale;
+        content.gui.mouseX=x;content.gui.mouseY=y;
+        try{content.onCursorMoved(x,y);}catch(Exception ex){handleUiException("Cursor error", ex);}
+    }
+    @Override
+    public void onKey(int id,int key,int scancode,int action,int mods){
+        try{content.onKeyEvent(key,scancode,action,mods);}catch(Exception ex){handleUiException("Key input error", ex);}
+    }
     @Override
     public void onMouseButton(int id,Vector2d pos,int button,int action,int mods){
         if(pos==null)return;
         onCursorPos(id,pos.x,pos.y);
-        content.onMouseButton(content.gui.mouseX,content.gui.mouseY,button,action,mods);
+        try{content.onMouseButton(content.gui.mouseX,content.gui.mouseY,button,action,mods);}catch(Exception ex){handleUiException("Click error", ex);}
     }
     @Override
-    public boolean onScroll(int id,Vector2d pos,double x,double y){return content.onScroll(x,y);}
+    public boolean onScroll(int id,Vector2d pos,double x,double y){
+        try{return content.onScroll(x,y);}catch(Exception ex){handleUiException("Scroll error", ex);return false;}
+    }
     @Override
     public void onDrop(int id,Vector2d pos,int count,long names){
         String[] files=new String[count];
         for(int i=0;i<count;i++)files[i]=GLFWDropCallback.getName(names,i);
-        content.onFilesDropped(files);
+        try{content.onFilesDropped(files);}catch(Exception ex){handleUiException("File drop error", ex);}
     }
     @Override
     protected void onCursorFound(int id){content.onCursorEnteredWindow();}

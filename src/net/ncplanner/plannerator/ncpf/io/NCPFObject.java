@@ -14,6 +14,7 @@ import net.ncplanner.plannerator.ncpf.NCPFModuleReference;
 import net.ncplanner.plannerator.ncpf.RegisteredNCPFObject;
 import net.ncplanner.plannerator.ncpf.element.NCPFModuleElement;
 import net.ncplanner.plannerator.ncpf.module.NCPFBlockRecipesModule;
+import net.ncplanner.plannerator.ncpf.module.NCPFMultipartModule;
 @Deprecated
 public class NCPFObject extends HashMap<String, Object>{
     public <T extends DefinedNCPFObject> T getDefinedNCPFObject(String key, Supplier<T> supplier){
@@ -213,6 +214,65 @@ public class NCPFObject extends HashMap<String, Object>{
             if(!list2.isEmpty())list3.add(list2);
         }
         setNCPFList(name, list3);
+    }
+    public <T extends DefinedNCPFModularObject> void getMultipart4DArray(String name, int[][][][] array, T[][][] design){
+        NCPFList list3 = getNCPFList(name);
+        int X = -1;
+        int lastX = -1;
+        for(int x = 0; x<design.length; x++){
+            int Y = -1;
+            int lastY = -1;
+            for(int y = 0; y<design[x].length; y++){
+                int Z = -1;
+                int lastZ = -1;
+                for(int z = 0; z<design[x][y].length; z++){
+                    if(design[x][y][z]!=null&&design[x][y][z].hasModule(NCPFMultipartModule::new)){
+                        NCPFMultipartModule def = design[x][y][z].getModule(NCPFMultipartModule::new);
+                        if(list3==null){
+                            array[x][y][z] = def.defaultSelections();
+                            continue;
+                        }
+                        if(x!=lastX){
+                            lastX = x;
+                            X++;
+                        }
+                        if(y!=lastY){
+                            lastY = y;
+                            Y++;
+                        }
+                        if(z!=lastZ){
+                            lastZ = z;
+                            Z++;
+                        }
+                        NCPFList cellList = list3.getNCPFList(X).getNCPFList(Y).getNCPFList(Z);
+                        int[] sel = new int[cellList.size()];
+                        for(int i = 0; i<sel.length; i++)sel[i] = cellList.getInteger(i);
+                        array[x][y][z] = def.selections(sel);
+                    }
+                }
+            }
+        }
+    }
+    public <T extends DefinedNCPFModularObject> void setMultipart4DArray(String name, int[][][][] array, T[][][] design){
+        NCPFList<NCPFList<NCPFList<NCPFList<Integer>>>> list3 = new NCPFList<>();
+        for(int x = 0; x<design.length; x++){
+            NCPFList<NCPFList<NCPFList<Integer>>> list2 = new NCPFList<>();
+            for(int y = 0; y<design[x].length; y++){
+                NCPFList<NCPFList<Integer>> list1 = new NCPFList<>();
+                for(int z = 0; z<design[x][y].length; z++){
+                    if(design[x][y][z]!=null&&design[x][y][z].hasModule(NCPFMultipartModule::new)){
+                        NCPFMultipartModule def = design[x][y][z].getModule(NCPFMultipartModule::new);
+                        int[] sel = def.selections(array==null?null:array[x][y][z]);
+                        NCPFList<Integer> cellList = new NCPFList<>();
+                        for(int v : sel)cellList.add(v);
+                        list1.add(cellList);
+                    }
+                }
+                if(!list1.isEmpty())list2.add(list1);
+            }
+            if(!list2.isEmpty())list3.add(list2);
+        }
+        if(!list3.isEmpty())setNCPFList(name, list3);
     }
 
     public void getVariable(String key, SettingVariable setting){

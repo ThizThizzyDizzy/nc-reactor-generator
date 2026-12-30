@@ -45,11 +45,13 @@ public abstract class SimpleBlock extends AbstractBlock{
     }
     @Override
     public AbstractBlock copy(){
-        return newInstance(pos);
+        AbstractBlock c = newInstance(pos);
+        copyMultipartTo(c);
+        return c;
     }
     @Override
     public boolean isEqual(AbstractBlock other){
-        return matches(other);
+        return super.isEqual(other);
     }
     @Override
     public ArrayList<? extends IBlockRecipe> getRecipes() {

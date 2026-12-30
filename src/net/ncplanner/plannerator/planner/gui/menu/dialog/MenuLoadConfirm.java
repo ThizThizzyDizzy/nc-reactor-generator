@@ -8,10 +8,12 @@ import net.ncplanner.plannerator.planner.ncpf.Design;
 import net.ncplanner.plannerator.planner.ncpf.Project;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulFusionConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulMSRConfiguration;
+import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulPBRConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulSFRConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.OverhaulTurbineConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.configuration.UnderhaulSFRConfiguration;
 import net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign;
+import net.ncplanner.plannerator.planner.ncpf.module.ProcessingGraphModule;
 public class MenuLoadConfirm extends MenuDialog{
     boolean requireConfirm = false;
     public MenuLoadConfirm(GUI gui, Menu parent, Project project, Runnable onLoad){
@@ -39,6 +41,12 @@ public class MenuLoadConfirm extends MenuDialog{
                     textBox.addText("\nOverhaul MSR Configuration is incomplete!");
                 }
             });
+            project.withConfiguration(OverhaulPBRConfiguration::new, (config)->{
+                if(config.settings==null){
+                    requireConfirm = true;
+                    textBox.addText("\nOverhaul PBR Configuration is incomplete!");
+                }
+            });
             project.withConfiguration(OverhaulTurbineConfiguration::new, (config)->{
                 if(config.settings==null){
                     requireConfirm = true;
@@ -55,6 +63,7 @@ public class MenuLoadConfirm extends MenuDialog{
         textBox.addText("\nImport instead?");
         addButton("Load Anyway", () -> {
             Core.multiblocks.clear();
+            Core.graph.clear();
             Core.saved = true;
             Core.setConfiguration(new Configuration(project));
             for(Design d : project.designs){
@@ -63,6 +72,10 @@ public class MenuLoadConfirm extends MenuDialog{
                     ((MultiblockDesign)d).convertElements();
                     Core.multiblocks.add(((MultiblockDesign)d).toMultiblock());
                 }
+            }
+            ProcessingGraphModule graphModule = project.getModule(ProcessingGraphModule::new);
+            if(graphModule!=null){
+                graphModule.readIntoGraph(Core.graph, Core.multiblocks);
             }
             onLoad.run();
         }, true);

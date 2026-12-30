@@ -191,6 +191,10 @@ public abstract class NCPFSettingsElement extends NCPFElementDefinition{
                             Object elem2 = l2.get(i);
                             if(elem1 instanceof NCPFElementDefinition&&elem2 instanceof NCPFElementDefinition){
                                 equal &= ((NCPFElementDefinition)elem1).matches((NCPFElementDefinition)elem2);
+                            }else if(elem1 instanceof NCPFElementStack&&elem2 instanceof NCPFElementStack){
+                                NCPFElementStack st1 = (NCPFElementStack)elem1;
+                                NCPFElementStack st2 = (NCPFElementStack)elem2;
+                                equal &= st1.amount==st2.amount&&st1.definition.matches(st2.definition);
                             }else
                                 equal = false;
                         }
@@ -206,6 +210,10 @@ public abstract class NCPFSettingsElement extends NCPFElementDefinition{
                             for(Object elem1Again : s1){
                                 if(elem1 instanceof NCPFElementDefinition&&elem1Again instanceof NCPFElementDefinition){
                                     if(((NCPFElementDefinition)elem1).matches((NCPFElementDefinition)elem1Again))count1++;
+                                }else if(elem1 instanceof NCPFElementStack&&elem1Again instanceof NCPFElementStack){
+                                    NCPFElementStack st1 = (NCPFElementStack)elem1;
+                                    NCPFElementStack st2 = (NCPFElementStack)elem1Again;
+                                    if(st1.amount==st2.amount&&st1.definition.matches(st2.definition))count1++;
                                 }else
                                     equal = false;
                             }
@@ -214,6 +222,10 @@ public abstract class NCPFSettingsElement extends NCPFElementDefinition{
                             for(Object elem2 : s2){
                                 if(elem1 instanceof NCPFElementDefinition&&elem2 instanceof NCPFElementDefinition){
                                     if(((NCPFElementDefinition)elem1).matches((NCPFElementDefinition)elem2))count2++;
+                                }else if(elem1 instanceof NCPFElementStack&&elem2 instanceof NCPFElementStack){
+                                    NCPFElementStack st1 = (NCPFElementStack)elem1;
+                                    NCPFElementStack st2 = (NCPFElementStack)elem2;
+                                    if(st1.amount==st2.amount&&st1.definition.matches(st2.definition))count2++;
                                 }else
                                     equal = false;
                             }

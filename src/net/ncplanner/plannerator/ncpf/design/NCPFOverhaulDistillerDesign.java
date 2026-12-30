@@ -20,6 +20,8 @@ public class NCPFOverhaulDistillerDesign extends NCPFCuboidalMultiblockDesign{
         super.convertFromObject(ncpf);
         NCPFOverhaulDistillerConfiguration config = getConfiguration();
         ncpf.getDefined3DArray("design", design, config.blocks);
+        multipart = new int[design.length][design[0].length][design[0][0].length][];
+        ncpf.getMultipart4DArray("multipart", multipart, design);
         recipe = ncpf.getIndex("recipe", config.recipes);
     }
     @Override
@@ -27,6 +29,7 @@ public class NCPFOverhaulDistillerDesign extends NCPFCuboidalMultiblockDesign{
         super.convertToObject(ncpf);
         NCPFOverhaulDistillerConfiguration config = getConfiguration();
         ncpf.setDefined3DArray("design", design, config.blocks);
+        ncpf.setMultipart4DArray("multipart", multipart, design);
         ncpf.setIndex("recipe", recipe, config.recipes);
     }
 }

@@ -140,6 +140,7 @@ public class Block extends AbstractBlock{
         copy.moderatorValid = moderatorValid;
         copy.moderatorActive = moderatorActive;
         copy.coolerValid = coolerValid;
+        copyMultipartTo(copy);
         return copy;
     }
     @Override

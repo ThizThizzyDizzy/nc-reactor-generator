@@ -5,6 +5,7 @@ import net.ncplanner.plannerator.ncpf.io.NCPFObject;
 @Deprecated
 public class NCPFCuboidalMultiblockDesign extends NCPFDesignDefinition{
     public NCPFElement[][][] design;
+    public int[][][][] multipart;
     public NCPFCuboidalMultiblockDesign(String type){
         super(type);
     }

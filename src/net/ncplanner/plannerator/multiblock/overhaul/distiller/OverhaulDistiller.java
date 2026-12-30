@@ -388,9 +388,9 @@ public class OverhaulDistiller extends CuboidalMultiblock<Block>{
                 +"\nPower multiplier: "+MathUtil.round(basePowerMultiplier, 3)
                 +"\nReflux bonus: "+MathUtil.percent(refluxUnitBonus, 2)
                 +"\nReboiling bonus: "+MathUtil.percent(reboilingUnitBonus, 2)
-                +"\nLiquid distributor bonus: "+MathUtil.percent(liquidDistributorBonus, 2)
+                +"\nDistribution Bonus: "+MathUtil.percent(liquidDistributorBonus, 2)
                 +"\nPower use: "+MathUtil.round(processPower, 3)+" RF/t"
-                +(recipe!=null&&recipe.stats!=null&&speedMultiplier>0?"\nProcess time: "+MathUtil.round(processTime, 3)+" ticks"
+                +(recipe!=null&&recipe.stats!=null&&processTime>0?"\nProcess rate: "+MathUtil.round(recipe.getFluidInputAmount()/processTime, 3)+" mB/t"
                 +"\nEnergy per process: "+MathUtil.round(processEnergy, 3)+" RF":"")
                 +getModuleTooltip(), Core.theme.getTooltipTextColor());
         return text;
@@ -479,6 +479,7 @@ public class OverhaulDistiller extends CuboidalMultiblock<Block>{
             design.design[pos.x][pos.y][pos.z] = block==null?null:block.template;
         });
         design.recipe = recipe;
+        design.multipart = net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign.extractMultipart(this);
         return design;
     }
     @Override

@@ -1,6 +1,7 @@
 package net.ncplanner.plannerator.planner.file.reader;
 import java.io.File;
 import java.io.InputStream;
+import java.util.Locale;
 import java.util.function.Supplier;
 import net.ncplanner.plannerator.config2.Config;
 import net.ncplanner.plannerator.config2.ConfigList;
@@ -14,7 +15,9 @@ import net.ncplanner.plannerator.planner.file.ForgeConfig;
 import net.ncplanner.plannerator.planner.file.FormatReader;
 import net.ncplanner.plannerator.planner.file.recovery.RecoveryHandler;
 import net.ncplanner.plannerator.planner.ncpf.Project;
+import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulCondenserConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulDistillerConfigurationBuilder;
+import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulElectrolyzerConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulMSRConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulSFRConfigurationBuilder;
 import net.ncplanner.plannerator.planner.ncpf.configuration.builder.OverhaulTurbineConfigurationBuilder;
@@ -354,12 +357,89 @@ public class OverhaulNCConfigReader implements FormatReader{
             ncpf.setConfiguration(builder.build());
         }
 
+        // Condenser (uses heat_exchanger config section)
+        {
+            Config hx = config.get("heat_exchanger");
+            if(hx!=null){
+                OverhaulCondenserConfigurationBuilder condenser = new OverhaulCondenserConfigurationBuilder("NuclearCraft", "Unknown");
+                condenser.settings.minSize = hx.getInt("heat_exchanger_min_size", 1);
+                condenser.settings.maxSize = hx.getInt("heat_exchanger_max_size", 24);
+                condenser.settings.lmtd = hx.getBoolean("heat_exchanger_lmtd", false);
+                ConfigList coeffs = hx.getConfigList("heat_exchanger_heat_transfer_coefficient");
+                double cCopper = coeffs!=null&&coeffs.size()>0?coeffs.getDouble(0):16;
+                double cHardCarbon = coeffs!=null&&coeffs.size()>1?coeffs.getDouble(1):24;
+                double cThermo = coeffs!=null&&coeffs.size()>2?coeffs.getDouble(2):32;
+
+                condenser.block("nuclearcraft:heat_exchanger_casing", "Heat Exchanger Casing", "overhaul/condenser/casing").casing(true);
+                condenser.block("nuclearcraft:heat_exchanger_glass", "Heat Exchanger Glass", "overhaul/condenser/glass").casing(false);
+                condenser.block("nuclearcraft:condenser_controller", "Condenser Controller", "overhaul/condenser/controller").controller();
+                OverhaulCondenserConfigurationBuilder.BlockBuilder inlet = condenser.block("nuclearcraft:heat_exchanger_inlet", "Heat Exchanger Fluid Inlet", "overhaul/condenser/inlet").inlet();
+                condenser.block("nuclearcraft:heat_exchanger_outlet", "Heat Exchanger Fluid Outlet", "overhaul/condenser/outlet").outlet();
+                condenser.block("nuclearcraft:heat_exchanger_redstone_port", "Heat Exchanger Redstone Port", "overhaul/condenser/redstone_port").port();
+                condenser.block("nuclearcraft:heat_exchanger_computer_port", "Heat Exchanger Computer Port", "overhaul/condenser/computer_port").port();
+                condenser.block("nuclearcraft:heat_exchanger_tube_copper", "Copper Heat Exchanger Tube", "overhaul/condenser/tube_copper").tube(cCopper);
+                condenser.block("nuclearcraft:heat_exchanger_tube_hard_carbon", "Hard Carbon Heat Exchanger Tube", "overhaul/condenser/tube_hard_carbon").tube(cHardCarbon);
+                condenser.block("nuclearcraft:heat_exchanger_tube_thermoconducting", "Thermoconducting Alloy Heat Exchanger Tube", "overhaul/condenser/tube_thermoconducting").tube(cThermo);
+
+                condenser.recipe(inlet.block, "exhaust_steam", 16, "Exhaust Steam", "fluids/exhaust_steam", "condensate_water", 1, "Condensate Water", "fluids/water", 32, 550, 350, 0, 0);
+                condenser.recipe(inlet.block, "low_quality_steam", 32, "Low Quality Steam", "fluids/lqs", "condensate_water", 1, "Condensate Water", "fluids/water", 2, 350, 350, 0, 0);
+
+                condenser.dissipationFluid("water", "Water", "fluids/water", 300);
+                condenser.dissipationFluid("liquid_nitrogen", "Liquid Nitrogen", "overhaul/nitrogen", 70);
+                condenser.dissipationFluid("liquid_helium", "Liquid Helium", "fluids/liquidhelium", 4);
+
+                ncpf.setConfiguration(condenser.build());
+            }
+        }
+
         // Large Machines
         {
             Config machine = config.get("machine");
 
             int minSize = machine.getInt("machine_min_size");
             int maxSize = machine.getInt("machine_max_size");
+
+            // Electrolyzer
+            {
+                OverhaulElectrolyzerConfigurationBuilder e = new OverhaulElectrolyzerConfigurationBuilder("NuclearCraft", "Unknown");
+                e.settings.minSize = minSize;e.settings.maxSize = maxSize;
+                e.settings.baseTime = machine.getInt("machine_electrolyzer_time");
+                e.settings.basePower = machine.getInt("machine_electrolyzer_power");
+                e.block("nuclearcraft:electrolyzer_controller", "Electrolyzer Controller", "overhaul/machine/electrolyzer/controller").controller();
+                e.block("nuclearcraft:machine_frame", "Machine Casing", "overhaul/machine/casing").casing(true);
+                e.block("nuclearcraft:machine_glass", "Machine Glass", "overhaul/machine/glass").casing(false);
+                e.block("nuclearcraft:machine_redstone_port", "Machine Redstone Port", "overhaul/machine/redstone_port").port();
+                e.block("nuclearcraft:machine_computer_port", "Machine Computer Port", "overhaul/machine/computer_port").port();
+                e.block("nuclearcraft:machine_power_port", "Machine Power Port", "overhaul/machine/power_port").powerPort();
+                e.block("nuclearcraft:machine_process_port", "Machine Process Port (Item Input)", "overhaul/machine/process_port_item_in").blockstate("machine_port_sorption", "item_in").processPort(false, false);
+                e.block("nuclearcraft:machine_process_port", "Machine Process Port (Item Output)", "overhaul/machine/process_port_item_out").blockstate("machine_port_sorption", "item_out").processPort(true, false);
+                e.block("nuclearcraft:machine_process_port", "Machine Process Port (Input)", "overhaul/machine/process_port_fluid_in").blockstate("machine_port_sorption", "fluid_in").processPort(false);
+                e.block("nuclearcraft:machine_process_port", "Machine Process Port (Output)", "overhaul/machine/process_port_fluid_out").blockstate("machine_port_sorption", "fluid_out").processPort(true);
+                e.block("nuclearcraft:machine_reservoir_port", "Machine Reservoir Port (Input)", "overhaul/machine/reservoir_port_out_input").blockstate("active", false).reservoirPort(false);
+                e.block("nuclearcraft:machine_reservoir_port", "Machine Reservoir Port (Output)", "overhaul/machine/reservoir_port_out_output").blockstate("active", true).reservoirPort(true);
+                e.block("nuclearcraft:electrolyzer_cathode_terminal", "Cathode Terminal", "overhaul/machine/electrolyzer/cathode_terminal").cathodeTerminal();
+                e.block("nuclearcraft:electrolyzer_anode_terminal", "Anode Terminal", "overhaul/machine/electrolyzer/anode_terminal").anodeTerminal();
+                for(boolean cathode : new boolean[]{true,false}){
+                    ConfigList materials = machine.getConfigList(cathode?"machine_cathode_efficiency":"machine_anode_efficiency");
+                    for(int i = 0; i<materials.size(); i++){
+                        String entry = materials.getString(i);
+                        int separator = entry.lastIndexOf('@');
+                        String material = entry.substring(0, separator);
+                        double efficiency = Double.parseDouble(entry.substring(separator+1));
+                        String texture = material.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+                        OverhaulElectrolyzerConfigurationBuilder.BlockBuilder b = e.block(new NCPFOredictElement("block"+material), material.replaceAll("([a-z])([A-Z])", "$1 $2")+" Block", "overhaul/machine/electrolyzer/electrodes/"+texture);
+                        if(cathode)b.cathode(efficiency);else b.anode(efficiency);
+                    }
+                }
+                Config diaphragmConfig = config.getConfig("fission").hasProperty("machine_diaphragm_efficiency")?config.get("fission"):machine;
+                ConfigList efficiencies = diaphragmConfig.getConfigList("machine_diaphragm_efficiency");
+                ConfigList contacts = diaphragmConfig.getConfigList("machine_diaphragm_contact_factor");
+                String[] diaphragms = {"sintered_steel", "polyethersulfone", "zirfon"};
+                String[] diaphragmNames = {"Sintered Steel", "Polyethersulfone", "Zirfon"};
+                for(int i = 0; i<diaphragms.length; i++)e.block("nuclearcraft:machine_diaphragm:"+i, diaphragmNames[i]+" Diaphragm", "overhaul/machine/electrolyzer/diaphragms/"+diaphragms[i]).blockstate("type", diaphragms[i]).diaphragm(efficiencies.getDouble(i), contacts.getDouble(i));
+                e.defaultRecipes();
+                ncpf.setConfiguration(e.build());
+            }
 
             // Distiller
             {

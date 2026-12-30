@@ -529,6 +529,9 @@ public class MenuElementConfiguration extends ConfigurationMenu{
                                 mod.sets.get(setting).accept(Double.valueOf(t));
                             }).setDoubleFilter());
                             break;
+                        case STRING:
+                            grid.add(new TextBox((String)mod.gets.get(setting).get(), true, mod.titles.get(setting)).onChange((t) -> mod.sets.get(setting).accept(t)));
+                            break;
                         case STRING_LIST:
                             List<String> lst = ((Supplier<List<String>>)mod.gets.get(setting)).get();
                             list.add(new Label(mod.titles.get(setting), true));

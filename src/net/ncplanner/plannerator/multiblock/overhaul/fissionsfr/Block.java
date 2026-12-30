@@ -317,6 +317,7 @@ public class Block extends AbstractBlock{
         copy.shieldActive = shieldActive;
         copy.efficiency = efficiency;
         copy.cluster = cluster;//TODO probably shouldn't do that
+        copyMultipartTo(copy);
         return copy;
     }
     public boolean isCasing(){

@@ -91,7 +91,13 @@ public class Button extends Component{
         }
     }
     public void runActions(){
-        for(Runnable r : actions)r.run();
+        for(Runnable r : actions){
+            try{
+                r.run();
+            }catch(Exception ex){
+                Core.warning("Action failed: "+(ex.getMessage()!=null?ex.getMessage():ex.getClass().getSimpleName()), ex);
+            }
+        }
     }
     public Button addAction(Runnable action){
         actions.add(action);

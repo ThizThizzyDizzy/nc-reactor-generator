@@ -1869,6 +1869,7 @@ public class OverhaulSFR extends CuboidalMultiblock<Block>{
             }
         });
         design.coolantRecipe = coolantRecipe;
+        design.multipart = net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign.extractMultipart(this);
         return design;
     }
     @Override

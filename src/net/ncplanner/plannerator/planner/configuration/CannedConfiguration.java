@@ -10,6 +10,7 @@ public class CannedConfiguration extends Configuration{
     public CannedConfiguration(Configuration original){
         this();
         configuration=original.configuration;
+        modules=original.modules;
         addons=original.addons;
         path=original.path;
         aliases.addAll(original.alternatives);
@@ -26,6 +27,7 @@ public class CannedConfiguration extends Configuration{
     public void impose(Project project){
         project.configuration=configuration;
         project.addons=addons;
+        imposeModules(project);
         project.conglomerate();
     }
     public CannedConfiguration addAlias(String alias){aliases.add(alias);return this;}

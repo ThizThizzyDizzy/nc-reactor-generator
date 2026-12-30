@@ -653,6 +653,7 @@ public class UnderhaulSFR extends CuboidalMultiblock<Block>{
             design.recipes[pos.x][pos.y][pos.z] = block==null?null:block.recipe;
         });
         design.fuel = fuel;
+        design.multipart = net.ncplanner.plannerator.planner.ncpf.design.MultiblockDesign.extractMultipart(this);
         return design;
     }
     @Override

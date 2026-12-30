@@ -76,11 +76,12 @@ public class Block extends AbstractBlock{
     public AbstractBlock copy(){
         Block copy = new Block(getConfiguration(),pos,template);
         copy.valid = valid;
+        copyMultipartTo(copy);
         return copy;
     }
     @Override
     public boolean isEqual(AbstractBlock other){
-        return other instanceof Block&&((Block)other).template==template;
+        return super.isEqual(other)&&other instanceof Block&&((Block)other).template==template;
     }
     public boolean isBlade(){
         return template.blade!=null||template.stator!=null;

@@ -1,5 +1,7 @@
 package net.ncplanner.plannerator.planner.gui.menu.dialog;
 import java.util.List;
+import java.util.ArrayList;
+import net.ncplanner.plannerator.multiblock.Multiblock;
 import net.ncplanner.plannerator.planner.Core;
 import net.ncplanner.plannerator.planner.gui.GUI;
 import net.ncplanner.plannerator.planner.gui.Menu;
@@ -19,16 +21,23 @@ public class MenuImportConfirm extends MenuDialog{
             }
         }
         addButton("Import", () -> {
-            for(Project p : projects){
-                for(Design d : p.designs){
-                    if(d instanceof MultiblockDesign){
-                        if(!p.isConfigEmpty())d.file = Core.project;
-                        MultiblockDesign design = (MultiblockDesign)d;
-                        if(!p.isConfigEmpty())((MultiblockDesign)d).convertElements();
-                        Core.multiblocks.add(design.toMultiblock());
+            List<Multiblock> imported = new ArrayList<>();
+            try{
+                for(Project p : projects){
+                    for(Design d : p.designs){
+                        if(d instanceof MultiblockDesign){
+                            if(!p.isConfigEmpty())d.file = Core.project;
+                            MultiblockDesign design = (MultiblockDesign)d;
+                            if(!p.isConfigEmpty())design.convertElements();
+                            imported.add(design.toMultiblock());
+                        }
                     }
                 }
+            }catch(Exception ex){
+                Core.error("Failed to import designs! The current configuration may be missing required addons or entries.", ex);
+                return;
             }
+            Core.multiblocks.addAll(imported);
             onImport.run();
         }, true);
         addButton("Cancel");
